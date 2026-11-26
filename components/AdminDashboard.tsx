@@ -8,7 +8,7 @@ import {
   Database, Settings, ShieldCheck, Sparkles,
   Zap, Award, Target, Activity, Terminal, ArrowRight,
   Play, Plus, Search, FilePlus, ExternalLink, FileDown,
-  Copy, Check, QrCode, Key, MessageSquare, Send, FileSpreadsheet, Download, Smartphone, LogOut
+  Copy, Check, QrCode, Key, MessageSquare, Send, FileSpreadsheet, Download, Smartphone, LogOut, Upload
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { jsPDF } from 'jspdf';
@@ -1594,6 +1594,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     fileName: ''
   });
 
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+
   const [newObjective, setNewObjective] = useState('');
   const [newMaterial, setNewMaterial] = useState<Partial<CourseMaterial>>({
     title: '',
@@ -1985,17 +1988,35 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setCurrentLesson({ title: '', content: '', contentType: 'video', videoUrl: '', pdfUrl: '', fileUrl: '', fileName: '' });
   };
 
-  const addLesson = () => {
+  const addLesson = async () => {
     if (!currentLesson.title || !currentLesson.content) {
       showNotification("Lesson title and content are required.", 'error');
       return;
+    }
+
+    let finalVideoUrl = currentLesson.videoUrl || '';
+    
+    if (videoFile && currentLesson.contentType === 'video') {
+      setIsUploadingVideo(true);
+      try {
+        const url = await dbService.uploadFile('lessons/videos', videoFile);
+        finalVideoUrl = url;
+      } catch (err) {
+        console.error("Video upload failed:", err);
+        showNotification("Video upload failed. Check your connection.", 'error');
+        setIsUploadingVideo(false);
+        return;
+      }
+      setIsUploadingVideo(false);
+      setVideoFile(null);
     }
     
     const newLesson: Lesson = {
       ...currentLesson as Lesson,
       id: currentLesson.id || `lsn-${Date.now()}`,
       duration: currentLesson.duration || '15 mins',
-      type: currentLesson.contentType === 'video' ? 'video' : 'reading'
+      type: currentLesson.contentType === 'video' ? 'video' : 'reading',
+      videoUrl: finalVideoUrl
     };
 
     const updatedLessons = [...(courseForm.lessons || [])];
@@ -2129,34 +2150,34 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       >
         <div className="flex flex-col h-full">
           {/* Sidebar Header */}
-          <div className="p-8 border-b-4 border-white/10 flex items-center justify-between">
-            <div className={`flex items-center gap-4 ${!isSidebarOpen && 'hidden'}`}>
+          <div className="p-6 border-b-4 border-white/10 flex items-center justify-between">
+            <div className={`flex items-center gap-3 ${!isSidebarOpen && 'hidden'}`}>
               <I2LMSLogo size="sm" />
             </div>
             <button 
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="p-2 hover:bg-white/10 rounded-xl transition-colors hidden md:block"
+              className="p-1.5 hover:bg-white/10 rounded-xl transition-colors hidden md:block"
             >
-              {isSidebarOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
             <button 
               onClick={() => setIsMobileMenuOpen(false)}
-              className="p-2 hover:bg-white/10 rounded-xl transition-colors md:hidden"
+              className="p-1.5 hover:bg-white/10 rounded-xl transition-colors md:hidden"
             >
-              <X className="w-6 h-6" />
+              <X size={20} />
             </button>
           </div>
 
           {/* Navigation Items */}
-          <nav className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
+          <nav className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
             {navSections.map((section, idx) => (
-              <div key={idx} className="space-y-4">
+              <div key={idx} className="space-y-3">
                 {isSidebarOpen && (
-                  <p className="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500 px-4">
+                  <p className="text-[8px] font-black uppercase tracking-[0.2em] text-gray-500 px-3">
                     {section.title}
                   </p>
                 )}
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {section.items.map((item) => {
                     const Icon = item.icon;
                     const isActive = activeTab === item.id;
@@ -2167,19 +2188,19 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           setActiveTab(item.id as any);
                           setIsMobileMenuOpen(false);
                         }}
-                        className={`w-full flex items-center gap-4 p-4 rounded-2xl transition-all group relative ${
+                        className={`w-full flex items-center gap-3 p-3 rounded-xl transition-all group relative ${
                           isActive 
-                            ? 'bg-blue-600 text-white shadow-[4px_4px_0px_0px_rgba(255,255,255,1)]' 
+                            ? 'bg-blue-600 text-white shadow-[2px_2px_0px_0px_rgba(255,255,255,1)]' 
                             : 'text-gray-400 hover:bg-white/5 hover:text-white'
                         }`}
                         title={!isSidebarOpen ? item.label : ''}
                       >
-                        <Icon className={`w-6 h-6 shrink-0 ${isActive ? 'scale-110' : 'group-hover:scale-110'} transition-transform`} />
+                        <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'scale-110' : 'group-hover:scale-110'} transition-transform`} />
                         {isSidebarOpen && (
-                          <span className="font-black uppercase italic text-xs tracking-tight">{item.label}</span>
+                          <span className="font-black uppercase italic text-[10px] tracking-tight">{item.label}</span>
                         )}
                         {isActive && isSidebarOpen && (
-                          <ChevronRight className="w-4 h-4 ml-auto" />
+                          <ChevronRight className="w-3 h-3 ml-auto" />
                         )}
                       </button>
                     );
@@ -2238,7 +2259,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Main Content Area */}
       <main 
-        className={`flex-1 transition-all duration-500 p-4 md:p-12 min-w-0 flex flex-col w-full max-w-full overflow-x-hidden ${
+        className={`flex-1 transition-all duration-500 p-4 md:p-8 min-w-0 flex flex-col w-full max-w-full overflow-x-hidden ${
           isSidebarOpen ? 'lg:ml-80 ml-0 md:ml-24' : 'md:ml-24 ml-0'
         }`}
       >
@@ -2905,57 +2926,57 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
              {/* Desktop Table View */}
              <div className="overflow-x-auto w-full hidden lg:block custom-scrollbar">
                <table className="w-full text-left border-collapse min-w-[1000px]">
-                 <thead className="bg-black text-white border-b-6 border-black font-black uppercase text-[10px] tracking-widest text-gray-300">
+                 <thead className="bg-black text-white border-b-2 border-black font-black uppercase text-[7px] tracking-widest text-gray-300">
                     <tr>
-                      <th className="p-6 cursor-pointer hover:text-blue-400 transition-colors" onClick={() => requestUserSort('name')}>
+                      <th className="p-2 cursor-pointer hover:text-blue-400 transition-colors" onClick={() => requestUserSort('name')}>
                         Legal Identity {userSortConfig?.key === 'name' ? (userSortConfig.direction === 'asc' ? '↑' : '↓') : ''}
                       </th>
-                      <th className="p-6 cursor-pointer hover:text-blue-400 transition-colors" onClick={() => requestUserSort('role')}>
+                      <th className="p-2 cursor-pointer hover:text-blue-400 transition-colors" onClick={() => requestUserSort('role')}>
                         Role/Status {userSortConfig?.key === 'role' ? (userSortConfig.direction === 'asc' ? '↑' : '↓') : ''}
                       </th>
-                      <th className="p-6 cursor-pointer hover:text-blue-400 transition-colors" onClick={() => requestUserSort('points')}>
+                      <th className="p-2 cursor-pointer hover:text-blue-400 transition-colors" onClick={() => requestUserSort('points')}>
                         Registry Details {userSortConfig?.key === 'points' ? (userSortConfig.direction === 'asc' ? '↑' : '↓') : ''}
                       </th>
-                      <th className="p-6 text-center">Command</th>
+                      <th className="p-2 text-center">Command</th>
                     </tr>
                  </thead>
-                 <tbody className="divide-y-4 divide-black font-black">
+                 <tbody className="divide-y-2 divide-black font-black">
                     {sortedUsers.map((u, i) => (
                         <tr key={u.id} className={`${i % 2 === 0 ? 'bg-white' : 'bg-slate-50'} hover:bg-blue-100 transition-colors group`}>
-                        <td className="p-6">
-                           <div className="flex items-center gap-4">
+                        <td className="p-2">
+                           <div className="flex items-center gap-3">
                               <div className="relative">
-                                <img src={u.photo} className="w-12 h-12 rounded-xl border-2 border-black bg-gray-100 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] group-hover:translate-y-[-2px] transition-all" alt="" />
-                                {u.status === 'active' && <div className="absolute -top-1 -right-1 w-4 h-4 bg-green-500 border-2 border-black rounded-full"></div>}
+                                <img src={u.photo} className="w-10 h-10 rounded-xl border-2 border-black bg-gray-100 shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] group-hover:translate-y-[-1px] transition-all" alt="" />
+                                {u.status === 'active' && <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 border-2 border-black rounded-full"></div>}
                               </div>
                               <div>
-                                 <p className="text-xl italic leading-none tracking-tighter group-hover:text-blue-600 transition-colors">{u.name} <span className="text-[8px] text-blue-600 ml-1">#{u.sovereignIndex}</span></p>
-                                 <p className="text-[8px] text-gray-400 uppercase mt-1 tracking-widest">{u.email}</p>
+                                 <p className="text-sm italic leading-none tracking-tighter group-hover:text-blue-600 transition-colors">{u.name} <span className="text-[7px] text-blue-600 ml-1">#{u.sovereignIndex}</span></p>
+                                 <p className="text-[7px] text-gray-400 uppercase mt-1 tracking-widest">{u.email}</p>
                               </div>
                            </div>
                         </td>
-                        <td className="p-6">
-                           <div className="flex flex-col gap-1.5">
-                             <span className={`px-4 py-1 rounded-lg border-2 border-black text-[7px] uppercase font-black w-fit ${u.role === 'admin' ? 'bg-black text-white' : u.role === 'teacher' ? 'bg-orange-400' : 'bg-blue-100'}`}>
+                        <td className="p-2">
+                           <div className="flex flex-col gap-1">
+                             <span className={`px-3 py-0.5 rounded-lg border-2 border-black text-[6px] uppercase font-black w-fit ${u.role === 'admin' ? 'bg-black text-white' : u.role === 'teacher' ? 'bg-orange-400' : 'bg-blue-100'}`}>
                                {u.role}
                              </span>
-                             <div className="flex items-center gap-1.5">
-                               <span className={`w-2 h-2 rounded-full ${u.status === 'active' ? 'bg-green-500' : 'bg-rose-500'} border-2 border-black`}></span>
-                               <span className={`text-[8px] uppercase font-black tracking-widest ${u.status === 'active' ? 'text-green-600' : 'text-rose-600'}`}>
+                             <div className="flex items-center gap-1">
+                               <span className={`w-1.5 h-1.5 rounded-full ${u.status === 'active' ? 'bg-green-500' : 'bg-rose-500'} border-2 border-black`}></span>
+                               <span className={`text-[7px] uppercase font-black tracking-widest ${u.status === 'active' ? 'text-green-600' : 'text-rose-600'}`}>
                                  {u.status}
                                </span>
                              </div>
                            </div>
                         </td>
-                        <td className="p-6">
-                           <div className="space-y-1 text-[10px] bg-gray-50 p-4 rounded-xl border-2 border-black">
-                              <p className="italic text-gray-400 flex justify-between gap-10">NID: <span className="text-black not-italic font-black">{u.nid || 'ARCHIVE'}</span></p>
-                              <p className="italic text-gray-400 flex justify-between gap-10">SID: <span className="text-black not-italic font-black text-blue-600">{u.studentIdNumber || 'N/A'}</span></p>
-                              <p className="italic text-gray-400 flex justify-between gap-10">Level: <span className="text-black not-italic font-black">{u.grade || 'STAFF'}</span></p>
+                        <td className="p-2">
+                           <div className="space-y-0.5 text-[7px] bg-gray-50 p-2 rounded-lg border border-black">
+                              <p className="italic text-gray-400 flex justify-between gap-6">NID: <span className="text-black not-italic font-black">{u.nid || 'ARCHIVE'}</span></p>
+                              <p className="italic text-gray-400 flex justify-between gap-6">SID: <span className="text-black not-italic font-black text-blue-600">{u.studentIdNumber || 'N/A'}</span></p>
+                              <p className="italic text-gray-400 flex justify-between gap-6">Level: <span className="text-black not-italic font-black">{u.grade || 'STAFF'}</span></p>
                            </div>
                         </td>
-                        <td className="p-6">
-                           <div className="flex justify-end gap-2">
+                        <td className="p-2">
+                           <div className="flex justify-end gap-1.5">
                               {u.role === 'student' && (
                                 <>
                                   <button 
@@ -3963,6 +3984,16 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     )}
 
                     <div className="space-y-4 md:col-span-2">
+                      <label className="text-[10px] font-black uppercase tracking-[0.5em] text-gray-400">Pause-Resume Authorization Code (Optional)</label>
+                      <input 
+                        placeholder={`Custom code or Admin/Teacher ID (${currentUser?.proctorAuthCode || currentUser?.studentIdNumber || 'ADMIN-001'})`} 
+                        className="w-full p-8 border-4 border-black rounded-[2.5rem] text-xl font-mono uppercase bg-white outline-none" 
+                        value={examForm.resumeAuthCode || ''} 
+                        onChange={e => setExamForm({...examForm, resumeAuthCode: e.target.value})} 
+                      />
+                    </div>
+
+                    <div className="space-y-4 md:col-span-2">
                       <label className="text-[10px] font-black uppercase tracking-[0.5em] text-gray-400">Key Concepts (Trace Matrix)</label>
                       <div className="bg-white p-8 border-4 border-black rounded-[2.5rem] space-y-4">
                         <div className="flex gap-4">
@@ -4809,7 +4840,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                       <div className="md:col-span-2 space-y-4">
                         <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                          {currentLesson.contentType === 'document' ? 'Upload Lesson Document' : 'Resource URL'}
+                          {currentLesson.contentType === 'document' ? 'Upload Lesson Document' : (currentLesson.contentType === 'video' ? 'Video Upload / URL' : 'Resource URL')}
                         </label>
                         {currentLesson.contentType === 'document' ? (
                           <div className="flex flex-col gap-4">
@@ -4820,8 +4851,6 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               onChange={(e) => {
                                 const file = e.target.files?.[0];
                                 if (file) {
-                                  // In a real app, we would upload to Firebase Storage
-                                  // For now, we'll use a data URL for demo purposes
                                   const reader = new FileReader();
                                   reader.onloadend = () => {
                                     setCurrentLesson({
@@ -4838,8 +4867,32 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <p className="text-xs font-black text-blue-600 uppercase">Selected: {currentLesson.fileName}</p>
                             )}
                           </div>
+                        ) : currentLesson.contentType === 'video' ? (
+                          <div className="space-y-4">
+                            <div className="flex flex-col md:flex-row gap-4">
+                              <div className="flex-1">
+                                <label className="text-[8px] font-black uppercase text-gray-400 mb-1 block">Option A: Upload Video File (Faster)</label>
+                                <input 
+                                  type="file" 
+                                  accept="video/*"
+                                  className="w-full p-4 border-4 border-black rounded-xl font-black bg-white"
+                                  onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                                />
+                                {videoFile && <p className="text-[10px] font-bold text-green-600 mt-1 uppercase">Ready: {videoFile.name}</p>}
+                              </div>
+                              <div className="flex-1">
+                                <label className="text-[8px] font-black uppercase text-gray-400 mb-1 block">Option B: Video URL (YouTube/Direct)</label>
+                                <input 
+                                  className="w-full p-4 border-4 border-black rounded-xl font-black focus:bg-white" 
+                                  placeholder="https://youtube.com/..." 
+                                  value={currentLesson.videoUrl || ''} 
+                                  onChange={e => setCurrentLesson({...currentLesson, videoUrl: e.target.value})} 
+                                />
+                              </div>
+                            </div>
+                          </div>
                         ) : (
-                          <input className="w-full p-6 border-4 border-black rounded-2xl font-black focus:bg-white" placeholder={currentLesson.contentType === 'video' ? 'YouTube URL' : 'PDF URL'} value={currentLesson.contentType === 'video' ? currentLesson.videoUrl : currentLesson.pdfUrl} onChange={e => setCurrentLesson({...currentLesson, [currentLesson.contentType === 'video' ? 'videoUrl' : 'pdfUrl']: e.target.value})} />
+                          <input className="w-full p-6 border-4 border-black rounded-2xl font-black focus:bg-white" placeholder="PDF URL" value={currentLesson.pdfUrl || ''} onChange={e => setCurrentLesson({...currentLesson, pdfUrl: e.target.value})} />
                         )}
                       </div>
                       <div className="md:col-span-2 space-y-4">
@@ -4847,8 +4900,19 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <textarea className="w-full p-6 border-4 border-black rounded-2xl font-black h-40 focus:bg-white" value={currentLesson.content} onChange={e => setCurrentLesson({...currentLesson, content: e.target.value})} />
                       </div>
                     </div>
-                    <button onClick={addLesson} className="w-full py-6 bg-yellow-500 text-black rounded-2xl border-4 border-black font-black uppercase shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all">
-                      {editingLessonIndex !== null ? 'Update Lesson' : '＋ Add Lesson to Curriculum'}
+                    <button 
+                      onClick={addLesson} 
+                      disabled={isUploadingVideo}
+                      className="w-full py-6 bg-yellow-500 text-black rounded-2xl border-4 border-black font-black uppercase shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all disabled:opacity-50 flex items-center justify-center gap-4"
+                    >
+                      {isUploadingVideo ? (
+                        <>
+                          <RefreshCw className="w-6 h-6 animate-spin" />
+                          Uploading Video...
+                        </>
+                      ) : (
+                        editingLessonIndex !== null ? 'Update Lesson' : '＋ Add Lesson to Curriculum'
+                      )}
                     </button>
                     {editingLessonIndex !== null && (
                       <button onClick={() => { setEditingLessonIndex(null); setCurrentLesson({ title: '', content: '', contentType: 'video', videoUrl: '', pdfUrl: '', fileUrl: '', fileName: '' }); }} className="w-full mt-4 text-rose-600 font-black uppercase text-xs">Cancel Edit</button>
@@ -5311,7 +5375,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 md:gap-8">
             {exams.map(exam => (
-              <div key={exam.id} className={`bg-white border-4 md:border-8 border-black rounded-3xl md:rounded-[3rem] p-6 md:p-8 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between group overflow-hidden relative transition-all min-w-0 w-full ${selectedExams.includes(exam.id) ? 'ring-4 ring-blue-500 ring-offset-4' : ''}`}>
+              <div key={exam.id} className={`bg-white border-2 border-black rounded-xl p-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between group overflow-hidden relative transition-all min-w-0 w-full ${selectedExams.includes(exam.id) ? 'ring-2 ring-blue-500 ring-offset-2' : ''}`}>
                 <div className="absolute top-0 left-0 w-full h-2 ethiopian-gradient"></div>
                 <div className="absolute top-5 right-5 z-10">
                   <input 
@@ -5798,6 +5862,32 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                      </button>
                   </div>
 
+                  {/* Exam Pause-Resume Authorization Code */}
+                  <div className="p-6 bg-gray-50 border-4 border-black rounded-2xl space-y-3">
+                     <div className="space-y-1">
+                        <p className="font-black uppercase text-sm italic">Exam Resume Code</p>
+                        <p className="text-[10px] font-bold text-gray-500">
+                          Master override code to resume paused exams (Staff ID: <span className="font-mono text-black select-all">{currentUser?.proctorAuthCode || currentUser?.studentIdNumber || 'ADMIN-001'}</span>)
+                        </p>
+                     </div>
+                     <div className="flex gap-2">
+                       <input
+                         type="text"
+                         value={systemSettings.examResumeAuthCode || ''}
+                         onChange={(e) => setSystemSettings({ ...systemSettings, examResumeAuthCode: e.target.value })}
+                         placeholder="e.g. PROCTOR-2026"
+                         className="flex-1 px-4 py-2.5 bg-white border-2 border-black rounded-xl font-mono text-sm uppercase outline-none"
+                       />
+                       <button
+                         type="button"
+                         onClick={() => handleUpdateSystemSettings({ examResumeAuthCode: systemSettings.examResumeAuthCode || '' })}
+                         className="px-4 py-2.5 bg-black text-white rounded-xl font-black text-xs uppercase hover:bg-slate-800 transition-colors"
+                       >
+                         Save
+                       </button>
+                     </div>
+                  </div>
+
                   {/* Subject Registry Link */}
                   <button 
                     onClick={() => setIsSubjectRegistryOpen(true)}
@@ -6004,23 +6094,60 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <h3 className="text-4xl font-black uppercase italic tracking-tighter text-purple-900 leading-none">Video Lab</h3>
               <p className="text-gray-500 font-bold mt-2">Manage educational video assets and generate new content.</p>
             </div>
-            <div className="flex gap-4 w-full md:w-auto">
+            <div className="flex flex-wrap gap-4 w-full md:w-auto">
               <div className="relative flex-1 md:w-80">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
                 <input 
                   type="text" 
                   placeholder="Search assets..." 
-                  className="w-full pl-12 pr-4 py-4 border-4 border-black rounded-2xl font-bold bg-white focus:bg-purple-50 transition-all"
+                  className="w-full pl-12 pr-4 py-4 border-4 border-black rounded-2xl font-bold bg-white focus:bg-purple-50 transition-all text-xs"
                   value={videoSearch}
                   onChange={(e) => setVideoSearch(e.target.value)}
                 />
               </div>
+              <label className="bg-amber-600 text-white px-6 py-4 rounded-2xl border-4 border-black font-black uppercase text-xs shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all flex items-center gap-2 cursor-pointer">
+                {isUploadingVideo ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Upload size={18} />}
+                {isUploadingVideo ? 'Deploying...' : 'Upload Asset'}
+                <input 
+                  type="file" 
+                  className="hidden" 
+                  accept="video/*" 
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setIsUploadingVideo(true);
+                      try {
+                        const url = await dbService.uploadFile(`videos/${Date.now()}_${file.name}`, file);
+                        const newVideo: VideoLabItem = {
+                          id: Date.now().toString(),
+                          title: file.name.replace(/\.[^/.]+$/, ""),
+                          url: url,
+                          thumbnailUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&q=80&w=600',
+                          description: 'Manually uploaded educational asset.',
+                          subject: 'General',
+                          grade: Grade.G12,
+                          createdBy: currentUser.id || 'admin',
+                          createdAt: new Date().toISOString()
+                        };
+                        await dbService.addVideo(newVideo);
+                        setVideos(prev => [newVideo, ...prev]);
+                        showNotification("Sovereign Video Asset deployed.", "success");
+                      } catch (err) {
+                        console.error(err);
+                        showNotification("Upload failed.", "error");
+                      } finally {
+                        setIsUploadingVideo(false);
+                      }
+                    }
+                  }} 
+                />
+              </label>
               <button 
                 onClick={() => setIsVideoGenerating(!isVideoGenerating)}
-                className="bg-purple-600 text-white px-8 py-4 rounded-2xl border-4 border-black font-black uppercase shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all flex items-center gap-2"
+                className="bg-purple-600 text-white px-6 py-4 rounded-2xl border-4 border-black font-black uppercase text-xs shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all flex items-center gap-2"
               >
-                {isVideoGenerating ? <ArrowRight className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
-                {isVideoGenerating ? 'Registry list' : 'AI Studio'}
+                {isVideoGenerating ? <ArrowRight className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                {isVideoGenerating ? 'Library' : 'AI Studio'}
               </button>
             </div>
           </div>

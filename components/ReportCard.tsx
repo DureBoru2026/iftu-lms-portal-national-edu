@@ -1,16 +1,26 @@
 
 import React from 'react';
-import { ExamResult, User } from '../types';
+import { ExamResult, User, Exam } from '../types';
 
 interface ReportCardProps {
   result: ExamResult;
+  exam?: Exam;
   user?: User;
   onClose: () => void;
   onViewCertificate?: () => void;
 }
 
-const ReportCard: React.FC<ReportCardProps> = ({ result, user, onClose, onViewCertificate }) => {
+const ReportCard: React.FC<ReportCardProps> = ({ result, exam, user, onClose, onViewCertificate }) => {
   const percentage = Math.round((result.score / result.totalPoints) * 100);
+
+  const type = result.examType || exam?.type;
+  const examTypeTitle = type === 'mid' ? 'Mid-Semester Examination' : 
+                        type === 'final' ? 'Final Semester Examination' :
+                        type === 'national-eaes' ? 'National EAES Examination' :
+                        type === 'mock-eaes' ? 'National Mock Examination' :
+                        type === 'tvet-exit' ? 'TVET Level Exit Examination' :
+                        type === 'National' ? 'National Standardized Examination' :
+                        'Academic Performance Assessment';
 
   const handlePrint = () => {
     // Direct call without delay for mobile compatibility
@@ -33,6 +43,7 @@ const ReportCard: React.FC<ReportCardProps> = ({ result, user, onClose, onViewCe
            <h3 className="text-2xl md:text-3xl font-black text-blue-900 uppercase tracking-tight italic">
              IFTU SECONDARY SCHOOL
            </h3>
+           <p className="text-sm font-black text-red-600 uppercase tracking-widest mt-2">{examTypeTitle}</p>
            <div className="w-32 h-1 bg-blue-500 mt-2"></div>
         </div>
 

@@ -109,6 +109,7 @@ export interface Exam {
   keyConcepts?: { term: string; meaning: string }[];
   sebRequired?: boolean;
   sebConfigKey?: string;
+  resumeAuthCode?: string;
   instructions?: string;
   registrationOpen?: boolean;
   startTime?: string;
@@ -190,6 +191,7 @@ export interface User {
   enrolledCourses?: string[]; // Courses the student is currently active in
   enrolledExams?: string[]; // Exams the student has registered for
   certificatesPaid?: string[];
+  proctorAuthCode?: string;
   permissions?: UserPermissions;
 }
 
@@ -211,6 +213,7 @@ export interface ExamResult {
   answers: Record<string, number | string>;
   categoryBreakdown: Record<string, { correct: number; total: number }>;
   conceptBreakdown?: Record<string, { correct: number; total: number }>;
+  examType?: ExamType;
 }
 
 export interface Assignment {
@@ -275,4 +278,5 @@ export interface SystemSettings {
   systemVersion: string;
   lastBackupDate: string;
   broadcastMessage?: string;
+  examResumeAuthCode?: string;
 }

@@ -1,0 +1,342 @@
+35:      <div className="fixed inset-0 z-[8000] bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
+41:          <div className="w-32 h-32 bg-blue-600 border-8 border-black rounded-[2.5rem] flex items-center justify-center text-6xl mx-auto shadow-[10px_10px_0px_0px_rgba(0,0,0,1)]">
+44:          <div className="space-y-4">
+49:          <div className="grid grid-cols-1 gap-4 text-left p-8 bg-blue-50 border-4 border-black rounded-[3rem]">
+50:            <div className="flex justify-between border-b-2 border-black/10 pb-2">
+54:            <div className="flex justify-between border-b-2 border-black/10 pb-2">
+58:            <div className="flex justify-between border-b-2 border-black/10 pb-2">
+62:            <div className="flex justify-between">
+68:          <div className="flex flex-col gap-4">
+88:    <div className="fixed inset-0 z-[7000] bg-black/90 backdrop-blur-xl flex items-center justify-center p-4 md:p-10 animate-fadeIn">
+89:      <div className="bg-white border-[12px] border-black rounded-[5rem] w-full max-w-5xl h-[90vh] flex flex-col shadow-[40px_40px_0px_0px_rgba(0,0,0,1)] relative overflow-hidden">
+90:        <div className="absolute top-0 left-0 w-full h-8 ethiopian-gradient"></div>
+92:        <div className="p-8 md:p-14 flex-1 overflow-y-auto space-y-12 custom-scrollbar">
+93:          <div className="flex justify-between items-start border-b-8 border-black pb-8">
+94:            <div className="space-y-4">
+97:              <div className="flex flex-wrap gap-4 text-sm md:text-xl font-black uppercase italic text-slate-400">
+110:          <div className="space-y-8">
+112:              <div key={q.id} className="p-8 bg-slate-50 border-4 border-black rounded-[2.5rem] space-y-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,0.05)]">
+113:                <div className="flex justify-between items-start gap-4">
+114:                  <div className="flex gap-4 items-start">
+121:                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 ml-0 md:ml-14">
+124:                      <div 
+140:                    <div className="col-span-2 p-4 bg-amber-50 border-4 border-black rounded-xl">
+151:        <div className="p-8 border-t-[10px] border-black bg-white flex flex-col md:flex-row gap-6 shrink-0">
+200:    <div className="mt-4 p-6 bg-white border-4 border-black rounded-2xl space-y-4">
+201:      <div className="flex justify-between items-center bg-gray-100 p-3 rounded-lg border-2 border-black">
+205:      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+206:        <div>
+215:        <div>
+226:      <div>
+258:    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[7000] p-4">
+259:      <div className="bg-white p-8 rounded-[3rem] border-8 border-black w-full max-w-2xl shadow-[20px_20px_0px_0px_rgba(0,0,0,1)]">
+261:        <div className="space-y-4">
+262:          <div>
+266:          <div>
+270:          <div className="grid grid-cols-2 gap-4">
+271:            <div>
+280:            <div>
+285:          <div className="grid grid-cols-2 gap-4">
+286:            <div>
+293:            <div>
+307:          <div>
+312:        <div className="flex justify-end gap-4 mt-8">
+423:    <div className="space-y-12 animate-fadeIn">
+424:      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8 border-b-8 border-black pb-10">
+425:        <div className="space-y-4">
+429:        <div className="flex flex-wrap gap-4 items-center">
+452:      <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+453:        <div className="md:col-span-2">
+483:      <div className="grid grid-cols-1 gap-8">
+485:          <div key={q.id} className="p-10 bg-white border-8 border-black rounded-[4rem] flex flex-col md:flex-row gap-10 shadow-[15px_15px_0_0_rgba(0,0,0,1)] relative overflow-hidden group">
+486:            <div className="absolute top-0 left-0 w-8 h-full bg-indigo-600"></div>
+487:            <div className="flex-1 ml-4 space-y-6">
+488:              <div className="flex flex-wrap gap-4 items-center">
+496:              <div className="flex flex-wrap gap-2">
+502:            <div className="flex md:flex-col gap-4 justify-center md:items-end w-full md:w-auto">
+516:        <div className="fixed inset-0 z-[8000] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+517:          <div className="bg-white border-8 border-black rounded-[4rem] w-full max-w-4xl p-12 space-y-8 animate-scaleIn my-10">
+519:            <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+520:              <div className="space-y-6">
+521:                <div className="space-y-2">
+531:                <div className="grid grid-cols-2 gap-4">
+532:                  <div className="space-y-2">
+544:                  <div className="space-y-2">
+555:                <div className="grid grid-cols-2 gap-4">
+556:                  <div className="space-y-2">
+566:                  <div className="space-y-2">
+578:                <div className="grid grid-cols-2 gap-4">
+579:                  <div className="space-y-2">
+589:                  <div className="space-y-2">
+601:                <div className="space-y-2">
+613:              <div className="space-y-6">
+617:                    <div className="space-y-4">
+619:                        <div key={idx} className="flex gap-4 items-center">
+643:                  <div className="space-y-2">
+656:                <div className="p-8 bg-indigo-50 border-4 border-indigo-600 border-dashed rounded-[3rem] space-y-4">
+667:            <div className="flex gap-4 pt-8">
+711:    <div className="fixed inset-0 z-[7500] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+712:      <div className="bg-white border-[12px] border-black rounded-[5rem] w-full max-w-4xl h-[85vh] flex flex-col shadow-[30px_30px_0px_0px_rgba(0,0,0,1)] relative overflow-hidden">
+713:        <div className="p-10 border-b-8 border-black">
+714:          <div className="flex justify-between items-center mb-6">
+726:        <div className="flex-1 overflow-y-auto p-10 space-y-6 custom-scrollbar bg-slate-50">
+728:            <div 
+733:              <div className={`w-10 h-10 border-4 border-black rounded-xl flex items-center justify-center font-black ${selected.includes(q.id) ? 'bg-white text-indigo-600' : 'bg-gray-100'}`}>
+736:              <div className="flex-1">
+738:                <div className="flex gap-4 mt-2 text-[10px] font-black uppercase opacity-60">
+748:        <div className="p-10 border-t-8 border-black bg-white flex justify-between items-center">
+1482:    <div className="flex min-h-screen bg-gray-50 relative w-full overflow-hidden font-sans">
+1489:        <div className="flex flex-col h-full">
+1491:          <div className="p-6 border-b-4 border-white/10 flex items-center justify-between">
+1492:            <div className={`flex items-center gap-3 ${!isSidebarOpen && 'hidden'}`}>
+1512:              <div key={idx} className="space-y-3">
+1518:                <div className="space-y-1.5">
+1552:          <div className="p-8 border-t-4 border-white/10 space-y-6">
+1553:            <div className={`flex items-center gap-4 ${!isSidebarOpen && 'justify-center'}`}>
+1554:              <div className="w-10 h-10 rounded-full border-2 border-orange-600 overflow-hidden bg-white">
+1558:                <div className="overflow-hidden">
+1580:        <div 
+1593:        <div className="md:hidden flex items-center justify-between mb-8 bg-black text-white p-6 rounded-3xl border-4 border-black shadow-[8px_8px_0px_0px_rgba(249,115,22,1)]">
+1594:          <div className="flex items-center gap-4">
+1597:          <div className="flex items-center gap-2">
+1615:        <div className="space-y-6 animate-fadeIn pb-32 relative">
+1627:                <div className="w-6 h-6 bg-white/20 rounded-full flex items-center justify-center">
+1637:          <div className="bg-black text-white p-4 md:p-8 rounded-[2rem] md:rounded-[3rem] border-4 border-4 border-black shadow-[8px_8px_0px_0px_rgba(249,115,22,1)] flex flex-col md:flex-row justify-between items-center gap-6 md:gap-10">
+1638:            <div className="text-center md:text-left min-w-0">
+1645:               <div className="flex flex-wrap gap-3 mt-4">
+1666:            <div className="flex gap-6 md:gap-12 shrink-0">
+1667:               <div className="text-center group">
+1671:               <div className="text-center group">
+1678:          <div className="min-h-[600px]">
+1681:          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8 border-b-8 border-black pb-10">
+1682:            <div>
+1686:            <div className="flex gap-4">
+1742:          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
+1744:              <div key={ex.id} className="bg-white p-6 md:p-10 rounded-[2rem] md:rounded-[4rem] border-8 border-black shadow-[10px_10px_0px_0px_rgba(0,0,0,1)] md:shadow-[15px_15px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between group">
+1745:                <div className="space-y-6">
+1746:                  <div className="flex justify-between items-start">
+1747:                    <div className="flex flex-wrap gap-2">
+1766:                  <div className="flex flex-wrap gap-2">
+1772:                <div className="mt-10 pt-8 border-t-4 border-black flex justify-between items-center">
+1774:                  <div className="flex gap-4">
+1802:          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8 border-b-8 border-black pb-10">
+1803:            <div>
+1815:          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
+1817:              <div key={course.id} className="bg-white p-6 md:p-10 rounded-[2rem] md:rounded-[4rem] border-8 border-black shadow-[10px_10px_0px_0px_rgba(0,0,0,1)] md:shadow-[15px_15px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between group">
+1818:                <div className="space-y-6">
+1819:                  <div className="flex justify-between items-start">
+1828:                <div className="mt-10 pt-8 border-t-4 border-black flex justify-between items-center">
+1830:                  <div className="flex gap-4">
+1857:          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8 border-b-8 border-black pb-10">
+1858:            <div>
+1873:          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
+1875:              <div key={assignment.id} className="bg-white p-10 rounded-[4rem] border-8 border-black shadow-[15px_15px_0px_0px_rgba(0,0,0,1)] flex flex-col justify-between group">
+1876:                <div className="space-y-6">
+1877:                  <div className="flex justify-between items-start">
+1878:                    <div className="flex gap-2 items-center">
+1902:                    <div className="flex flex-col items-end">
+1910:                <div className="mt-10 pt-8 border-t-4 border-black flex justify-between items-center">
+1912:                  <div className="flex gap-4">
+1930:        <div className="space-y-10">
+1933:            <div key={assignment.id} className="bg-white p-10 rounded-[4rem] border-8 border-black shadow-[15px_15px_0px_0px_rgba(0,0,0,1)]">
+1935:              <div className="flex flex-col mb-6">
+1940:              <div className="space-y-4">
+1943:                    <div key={sub.id} className="flex flex-col">
+1944:                      <div className="bg-gray-50 p-6 rounded-2xl border-4 border-black flex justify-between items-center">
+1945:                        <div>
+1955:                        <div className="flex gap-4 items-center">
+1966:                        <div className="animate-scaleIn origin-top">
+2000:                  <div className="py-12 border-4 border-dashed border-gray-200 rounded-3xl text-center">
+2009:        <div className="space-y-12 animate-fadeIn">
+2010:          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8">
+2011:            <div>
+2015:            <div className="flex flex-wrap gap-4 w-full md:w-auto">
+2016:              <div className="relative flex-1 md:w-80">
+2091:                  <div key={video.id} className="bg-white border-4 border-black rounded-[2.5rem] overflow-hidden shadow-[12px_12px_0px_0px_rgba(0,0,0,1)] group hover:-translate-y-2 transition-all">
+2092:                    <div className="aspect-video bg-black relative">
+2094:                      <div className="absolute top-4 left-4 flex gap-2">
+2099:                    <div className="p-6 space-y-4">
+2102:                      <div className="flex items-center justify-between pt-4 border-t-2 border-dashed border-gray-200">
+2103:                        <div className="flex items-center gap-2">
+2104:                           <div className="w-8 h-8 rounded-full border-2 border-black bg-purple-100 flex items-center justify-center text-xs">🎥</div>
+2107:                        <div className="flex gap-2">
+2144:        <div className="space-y-12 animate-fadeIn pb-20">
+2145:          <div className="flex justify-between items-center bg-white border-8 border-black p-8 rounded-[3rem] shadow-[15px_15px_0px_0px_rgba(0,0,0,1)]">
+2146:             <div>
+2153:          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+2154:            <div className="bg-white border-4 border-black rounded-3xl p-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+2158:            <div className="bg-white border-4 border-black rounded-3xl p-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+2162:            <div className="bg-white border-4 border-black rounded-3xl p-6 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+2168:          <div className="space-y-6">
+2177:                  <div className="flex items-center gap-6">
+2178:                    <div className="w-10 h-10 bg-black text-white rounded-full flex items-center justify-center font-black italic group-open:rotate-90 transition-transform">→</div>
+2183:                <div className="p-8 bg-gray-100 border-t-8 border-black font-mono text-[10px] overflow-auto max-h-[500px]">
+2203:        <div className="fixed inset-0 z-[6000] bg-white overflow-y-auto p-6 md:p-20 flex flex-col items-center">
+2204:          <div className="w-full max-w-6xl space-y-12 py-12">
+2205:            <div className="flex justify-between items-center border-b-[10px] border-black pb-10">
+2206:              <div className="flex flex-col">
+2208:                <div className="flex gap-4 mt-6">
+2210:                    <div key={step} className={`w-12 h-12 rounded-full border-4 border-black flex items-center justify-center font-black text-xl ${courseWizardStep >= step ? 'bg-purple-600 text-white' : 'bg-gray-100'}`}>
+2214:                  <div className="flex items-center ml-4 text-sm font-black uppercase tracking-widest text-purple-600">
+2224:            <div className="grid grid-cols-1 md:grid-cols-2 gap-10 bg-white p-12 rounded-[4rem] border-8 border-black shadow-[25px_25px_0px_0px_rgba(147,51,234,1)]">
+2227:                  <div className="md:col-span-2 border-b-4 border-black pb-6">
+2230:                  <div className="space-y-4">
+2234:                  <div className="space-y-4">
+2238:                  <div className="space-y-4">
+2255:                  <div className="space-y-4">
+2269:                  <div className="space-y-4">
+2275:                  <div className="space-y-4">
+2281:                  <div className="md:col-span-2 space-y-4">
+2290:                  <div className="md:col-span-2 border-b-4 border-black pb-6">
+2293:                  <div className="md:col-span-2 space-y-4">
+2295:                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+2321:                  <div className="md:col-span-2 border-b-4 border-black pb-6">
+2325:                  <div className="md:col-span-2 space-y-8 bg-purple-50 p-10 rounded-[3rem] border-4 border-black">
+2326:                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+2327:                      <div className="space-y-4">
+2331:                      <div className="space-y-4">
+2339:                      <div className="md:col-span-2 space-y-4">
+2344:                          <div className="flex flex-col gap-4">
+2369:                          <div className="space-y-4">
+2370:                            <div className="flex flex-col md:flex-row gap-4">
+2371:                              <div className="flex-1">
+2381:                              <div className="flex-1">
+2396:                      <div className="md:col-span-2 space-y-4">
+2400:                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+2401:                          <div className="space-y-2">
+2413:                          <div className="space-y-2">
+2415:                            <div className="flex flex-wrap gap-2 p-3 border-2 border-black rounded-xl bg-white min-h-[50px]">
+2434:                        <div className="flex justify-end gap-4 mt-4">
+2463:                    <div className="md:col-span-2 space-y-6">
+2465:                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+2467:                          <div key={idx} className="bg-white p-6 rounded-3xl border-4 border-black flex justify-between items-center shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+2468:                            <div className="flex items-center gap-4 overflow-hidden">
+2470:                              <div className="truncate">
+2475:                            <div className="flex items-center gap-2">
+2493:                  <div className="md:col-span-2 border-b-4 border-black pb-6">
+2497:                  <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-10">
+2498:                    <div className="space-y-6">
+2499:                      <div className="space-y-4">
+2504:                      <div className="space-y-4">
+2506:                        <div className="flex gap-4">
+2518:                        <div className="flex flex-wrap gap-2 mt-4">
+2529:                    <div className="space-y-6">
+2530:                      <div className="space-y-4 p-8 bg-gray-50 border-4 border-black rounded-[3rem]">
+2532:                        <div className="space-y-4">
+2558:                      <div className="space-y-4">
+2560:                        <div className="space-y-2 max-h-48 overflow-y-auto">
+2562:                            <div key={idx} className="flex justify-between items-center p-4 bg-white border-4 border-black rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+2563:                              <div>
+2578:              <div className="md:col-span-2 pt-10 flex gap-6">
+2610:        <div className="fixed inset-0 z-[6000] bg-white overflow-y-auto p-6 md:p-20 flex flex-col items-center">
+2611:          <div className="w-full max-w-6xl space-y-12 py-12">
+2612:            <div className="flex justify-between items-center border-b-[10px] border-black pb-10">
+2613:              <div className="flex items-center gap-8">
+2627:            <div className="flex flex-wrap gap-4">
+2636:              <div className="bg-purple-50 border-8 border-black rounded-[4rem] p-12 space-y-10 animate-fadeIn text-center">
+2637:                 <div className="flex flex-col items-center gap-6">
+2641:                 <div 
+2645:                    <div className="text-7xl group-hover:scale-110 transition-transform duration-500">📄</div>
+2646:                    <div className="space-y-2">
+2659:                   <div className="py-10 animate-pulse space-y-8">
+2660:                      <div className="w-16 h-16 border-[8px] border-purple-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+2668:              <div className="bg-orange-50 border-8 border-black rounded-[4rem] p-12 space-y-10 animate-fadeIn text-center">
+2669:                 <div className="flex flex-col items-center gap-6">
+2674:                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+2675:                     <div 
+2679:                        <div className="text-6xl group-hover:scale-110 transition-transform italic font-black">CSV</div>
+2683:                     <div 
+2687:                        <div className="text-6xl group-hover:scale-110 transition-transform italic font-black">JSON</div>
+2700:                   <div className="space-y-8 animate-fadeIn text-left">
+2701:                     <div className="flex justify-between items-center border-b-4 border-black pb-4">
+2705:                     <div className="grid grid-cols-1 gap-6 max-h-[500px] overflow-y-auto pr-4 custom-scrollbar">
+2707:                          <div key={idx} className="p-8 bg-white border-4 border-black rounded-[2.5rem] shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] space-y-4">
+2708:                             <div className="flex justify-between items-center bg-orange-50 p-3 rounded-xl border-2 border-black">
+2709:                               <div className="flex items-center gap-2">
+2713:                               <div className="flex items-center gap-2">
+2728:                             <div className="space-y-2">
+2742:                               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+2744:                                    <div key={oIdx} className="flex items-center gap-2">
+2770:                               <div className="space-y-1">
+2805:              <div className="bg-blue-50 border-8 border-black rounded-[4rem] p-12 space-y-10 animate-fadeIn">
+2807:                 <div className="flex justify-between items-center bg-white p-4 border-4 border-black rounded-2xl mb-4">
+2830:              <div className="bg-green-50 border-8 border-black rounded-[4rem] p-12 space-y-10 animate-fadeIn">
+2831:                 <div className="flex justify-between items-end">
+2832:                    <div className="space-y-4">
+2836:                    <div className="flex gap-2">
+2842:                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+2845:                        <div className="space-y-4">
+2851:                        <div className="space-y-4">
+2869:                        <div className="space-y-4">
+2873:                        <div className="space-y-4">
+2879:                   <div className="space-y-4">
+2881:                     <div className="flex flex-wrap gap-4 p-6 border-4 border-black rounded-2xl bg-white">
+2898:                   <div className="space-y-4">
+2908:                   <div className="space-y-4">
+2922:                    <div className="mt-12 space-y-8 animate-fadeIn">
+2923:                       <div className="flex justify-between items-center border-b-4 border-black pb-4">
+2927:                       <div className="grid grid-cols-1 gap-6">
+2929:                            <div key={idx} className="bg-white p-8 rounded-[2rem] border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)]">
+2930:                               <div className="flex justify-between items-start mb-4">
+2936:                                 <div className="grid grid-cols-2 gap-2 mb-4">
+2938:                                      <div key={i} className={`p-3 border-2 border-black rounded-xl text-xs font-bold ${i === q.correctAnswer ? 'bg-green-100' : 'bg-gray-50'}`}>
+2962:              <div className="space-y-12 animate-fadeIn">
+2964:                <div className="flex items-center justify-between px-10">
+2966:                    <div key={step} className="flex items-center flex-1 last:flex-none">
+2967:                      <div className={`w-16 h-16 rounded-full border-4 border-black flex items-center justify-center font-black text-xl transition-all ${wizardStep >= step ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-400'}`}>
+2971:                        <div className={`flex-1 h-2 mx-4 border-2 border-black rounded-full transition-all ${wizardStep > step ? 'bg-blue-600' : 'bg-gray-100'}`}></div>
+2979:                  <div className="grid grid-cols-1 md:grid-cols-2 gap-10 bg-white p-12 rounded-[4rem] border-8 border-black shadow-[25px_25px_0px_0px_rgba(0,0,0,1)] animate-fadeIn">
+2980:                    <div className="md:col-span-2 border-b-4 border-black pb-6">
+2983:                    <div className="space-y-4">
+2988:                    <div className="space-y-4">
+2999:                    <div className="space-y-4">
+3016:                    <div className="space-y-4">
+3033:                    <div className="space-y-4">
+3046:                    <div className="space-y-4">
+3053:                    <div className="space-y-4">
+3058:                    <div className="space-y-4">
+3066:                    <div className="space-y-4">
+3070:                    <div className="space-y-4">
+3075:                    <div className="space-y-4 md:col-span-2 pt-6 border-t-4 border-black border-dashed">
+3077:                      <div className="flex flex-wrap gap-4">
+3085:                          <div className="flex flex-col">
+3097:                          <div className="flex flex-col">
+3105:                      <div className="space-y-4 md:col-span-2 bg-rose-50 p-8 border-4 border-rose-600 border-dashed rounded-[3rem] animate-fadeIn">
+3115:                    <div className="md:col-span-2 space-y-4">
+3124:                    <div className="md:col-span-2 space-y-4">
+3133:                    <div className="md:col-span-2 pt-10">
+3146:                  <div className="space-y-12 animate-fadeIn">
+3147:                    <div className="bg-white border-8 border-black rounded-[5rem] p-12 md:p-20 space-y-12 shadow-[20px_20px_0px_0px_rgba(0,0,0,1)]">
+3148:          <div className="flex justify-between items-center border-b-4 border-black pb-8">
+3150:            <div className="flex items-center gap-4">
+3160:                      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+3161:                        <div className="md:col-span-3 space-y-2">
+3165:                        <div className="space-y-4">
+3173:                        <div className="space-y-4">
+3178:                        <div className="space-y-4">
+3186:                        <div className="space-y-4">
+3197:                        <div className="space-y-4">
+3198:                          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+3200:                               <div key={i} className="relative">
+3228:                      <div className="space-y-12">
+3229:                        <div className="flex flex-col md:flex-row justify-between items-end border-b-4 border-black pb-6 gap-4">
+3231:                           <div className="flex flex-wrap gap-4">
+3236:                                  <div key={cat} className="px-4 py-2 bg-blue-50 border-2 border-black rounded-xl">
+3245:                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+3247:                            <div key={idx} className="bg-gray-50 p-6 rounded-3xl border-4 border-black flex flex-col gap-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:translate-y-0.5 transition-all">
+3248:                              <div className="flex justify-between items-start">
+3250:                                <div className="flex gap-2">
+3267:                    <div className="flex gap-6">
+3282:                  <div className="bg-white border-8 border-black rounded-[4rem] p-12 md:p-20 space-y-12 shadow-[25px_25px_0px_0px_rgba(0,0,0,1)] animate-fadeIn">
+3283:                    <div className="border-b-4 border-black pb-6">
+3288:                      <div className="bg-rose-50 border-8 border-rose-600 p-10 rounded-[3rem] space-y-6">
+3300:                    <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
+3301:                      <div className="bg-blue-50 p-8 rounded-3xl border-4 border-black">
+3305:                      <div className="bg-green-50 p-8 rounded-3xl border-4 border-black">
+3309:                      <div className="bg-purple-50 p-8 rounded-3xl border-4 border-black">
+3315:                    <div className="space-y-6">
+3317:                      <div className="bg-gray-50 p-10 rounded-[3rem] border-4 border-black">
+3318:                        <div className="flex justify-between items-center mb-8">
+3322:                        <div className="flex flex-wrap gap-4">
+3330:                    <div className="flex flex-col md:flex-row gap-6 pt-10">
+3346:                            <div className="w-12 h-12 border-8 border-white border-t-transparent rounded-full animate-spin"></div>

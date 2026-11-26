@@ -20,10 +20,11 @@ interface PerformancePortalProps {
   currentUser?: User;
   courses: Course[];
   onCertPaid: (courseId: string) => void;
+  lastResult?: ExamResult;
 }
 
-const PerformancePortal: React.FC<PerformancePortalProps> = ({ results, exams, currentUser, courses, onCertPaid }) => {
-  const [selectedResult, setSelectedResult] = useState<ExamResult | null>(null);
+const PerformancePortal: React.FC<PerformancePortalProps> = ({ results, exams, currentUser, courses, onCertPaid, lastResult }) => {
+  const [selectedResult, setSelectedResult] = useState<ExamResult | null>(lastResult || null);
   const [showPayment, setShowPayment] = useState<Course | null>(null);
   const [showCertificate, setShowCertificate] = useState<Course | null>(null);
   const [showExamCert, setShowExamCert] = useState<ExamResult | null>(null);
@@ -153,14 +154,18 @@ const PerformancePortal: React.FC<PerformancePortalProps> = ({ results, exams, c
     }
   };
 
-  if (selectedResult) return (
-    <ReportCard 
-      result={selectedResult} 
-      user={currentUser}
-      onClose={() => setSelectedResult(null)} 
-      onViewCertificate={() => setShowExamCert(selectedResult)}
-    />
-  );
+  if (selectedResult) {
+    const exam = exams.find(e => e.id === selectedResult.examId);
+    return (
+      <ReportCard 
+        result={selectedResult} 
+        exam={exam}
+        user={currentUser}
+        onClose={() => setSelectedResult(null)} 
+        onViewCertificate={() => setShowExamCert(selectedResult)}
+      />
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto space-y-24 animate-fadeIn py-12 px-4 selection:bg-yellow-200">

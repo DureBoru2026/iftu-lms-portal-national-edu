@@ -12,11 +12,13 @@ const ProjectReportPortal: React.FC = () => {
     title: "IFTU National Digital Sovereign Education Center",
     summary: "A state-of-the-art Learning Management System (LMS) designed for Ethiopia's digital sovereignty, empowering students and teachers with AI-driven tools and national curriculum alignment.",
     features: [
-      "Sovereign Identity: Integration with National ID for secure student records.",
-      "AI-Powered Learning: Real-time lesson simplification and advanced context generation.",
-      "National Curriculum: Comprehensive modules for Grades 9-12 and TVET colleges.",
-      "Teacher Forge: AI-assisted exam generation and curriculum architecture.",
-      "Offline-First: Resilient synchronization for areas with intermittent connectivity."
+      "Sovereign Identity: Integration with National ID for secure student records and QR code verified authentication.",
+      "AI-Powered Learning: Real-time lesson simplification, advanced context generation, and AI-assisted study hall.",
+      "National Curriculum: Comprehensive modules for Grades 9-12 and TVET colleges with standardized registry.",
+      "Teacher Forge: AI-assisted exam generation, fast video lab uploads (direct file support), and curriculum architecture.",
+      "Exam Architect: Support for Mid-Semester, Final, and National EAES examinations with SEB lockdown integration.",
+      "Performance Portal: National results reporting, blockchain-verified certificates, and competency matrix tracking.",
+      "Offline-First: Resilient synchronization for areas with intermittent connectivity using Firestore persistence."
     ],
     architecture: "The IFTU platform utilizes a decentralized sovereign architecture, ensuring that all educational data remains within the national digital boundaries. It features a robust real-time synchronization engine powered by Firestore for resilient learning.",
     technical: "Built with React 19, TypeScript, Tailwind CSS v4, and Firebase. Powered by Advanced AI models for educational intelligence and real-time pedagogical adaptation.",
@@ -27,11 +29,13 @@ const ProjectReportPortal: React.FC = () => {
     title: "Giddu-gala Barnoota Of-danda'aa Dijitaalaa Biyoolessaa IFTU",
     summary: "Sirna Bulchiinsa Barumsaa (LMS) ammayyaa kan birmadummaa dijitaalaa Itoophiyaatiif qophaa'e, barattootaa fi barsiisota meeshaalee AI-n deeggaramanii fi sirna barnoota biyoolessaa waliin walsimuun kan humneessudha.",
     features: [
-      "Eenyummaa Of-danda'aa: Galmee barattootaa amansiisaa ta'eef NID waliin walitti hidhamuu.",
-      "Barumsa AI-n Deeggarame: Barnoota salphisuu fi yaada gadi fageenyaa AI-n maddisiisuu.",
-      "Sirna Barnoota Biyoolessaa: Kutaa 9-12 fi kolleejjota TVET-tiif mooduloota guutuu.",
-      "Forge Barsiisotaa: Qorumsa qopheessuu fi sirna barnootaa AI-n deeggarame.",
-      "Offline-First: Naannolee tajaajila interneetii hin qabneef sirna wal-simsiisuu danda'u."
+      "Eenyummaa Of-danda'aa: Galmee barattootaa amansiisaa ta'eef NID fi ragaa QR code waliin walitti hidhamuu.",
+      "Barumsa AI-n Deeggarame: Barnoota salphisuu, yaada gadi fageenyaa maddisiisuu fi AI Study Hall.",
+      "Sirna Barnoota Biyoolessaa: Kutaa 9-12 fi kolleejjota TVET-tiif mooduloota guutuu fi galmee biyoolessaa.",
+      "Forge Barsiisotaa: Qorumsa AI-n qopheessuu, viidiyoo saffisaan fe'uu fi sirna barnootaa qindeessuu.",
+      "Arkiteektara Qorumsaa: Qorumsa Mid-Semester, Final, fi National EAES kan SEB lockdown qabu.",
+      "Portal Raawwii: Gabaasa bu'aa biyoolessaa, sarteefikeetii blockchain-n mirkanaa'e fi hordoffii dandeettii.",
+      "Offline-First: Naannolee tajaajila interneetii hin qabneef sirna wal-simsiisuu Firestore fayyadamu."
     ],
     architecture: "Pilaatfoormiin IFTU arkiteektara of-danda'aa bittinnaa'e fayyadama, kunis ragaan barnootaa hundi daangaa dijitaalaa biyya keessatti akka hafu mirkaneessa.",
     technical: "React 19, TypeScript, Tailwind CSS v4, fi Firebase fayyadamanii ijaarame. Barnootaaf itti fayyadama.",
@@ -42,11 +46,13 @@ const ProjectReportPortal: React.FC = () => {
     title: "የኢፍቱ ብሔራዊ ዲጂታል ሉዓላዊ የትምህርት ማዕከል",
     summary: "ለኢትዮጵያ ዲጂታል ሉዓላዊነት ተብሎ የተነደፈ ዘመናዊ የመማሪያ አስተዳደር ሥርዓት (LMS) ሲሆን፣ ተማሪዎችን እና መምህራንን በሰው ሰራሽ አስተውሎት (AI) የታገዙ መሣሪያዎችን እና ከብሔራዊ ሥርዓተ ትምህርት ጋር የተጣጣሙ ይዘቶችን ያቀርባል።",
     features: [
-      "ሉዓላዊ ማንነት፡- ለተማሪዎች መዝገብ ደህንነት ከብሔራዊ መታወቂያ ጋር የተገናኘ።",
-      "በAI የታገዘ ትምህርት፡- ትምህርቶችን በቀላሉ የመረዳት እና የላቀ ይዘት የማመንጨት ችሎታ።",
-      "ብሔራዊ ሥርዓተ ትምህርት፡- ከ9-12ኛ ክፍል እና ለTVET ኮሌጆች የተሟላ ይዘት።",
-      "የመምህራን ማዕከል፡- በAI የታገዘ የፈተና ዝግጅት እና የሥርዓተ ትምህርት ቀረጻ።",
-      "ከኢንተርኔት ውጭ የሚሠራ (Offline-First)፡- የኢንተርኔት አገልግሎት ለማይገኝባቸው አካባቢዎች የተመቻቸ።"
+      "ሉዓላዊ ማንነት፡- ለተማሪዎች መዝገብ ደህንነት ከብሔራዊ መታወቂያ እና ከQR ኮድ ማረጋገጫ ጋር የተገናኘ።",
+      "በAI የታገዘ ትምህርት፡- ትምህርቶችን በቀላሉ የመረዳት፣ የላቀ ይዘት የማመንጨት እና የAI የጥናት ማዕከል።",
+      "ብሔራዊ ሥርዓተ ትምህርት፡- ከ9-12ኛ ክፍል እና ለTVET ኮሌጆች የተሟላ ይዘት እና ብሔራዊ መዝገብ።",
+      "የመምህራን ማዕከል፡- በAI የታገዘ የፈተና ዝግጅት፣ ፈጣን የቪዲዮ ጭነት እና የሥርዓተ ትምህርት ቀረጻ።",
+      "የፈተና ሥነ-ሕንጻ፡- የመካከለኛ፣ የፍጻሜ እና ብሔራዊ የEAES ፈተናዎችን ከSEB መቆለፊያ ጋር ይደግፋል።",
+      "የውጤት መግቢያ፡- የብሔራዊ ውጤቶች ሪፖርት፣ በብሎክቼይን የተረጋገጠ የምስክር ወረቀት እና የብቃት ክትትል።",
+      "ከኢንተርኔት ውጭ የሚሠራ (Offline-First)፡- የኢንተርኔት አገልግሎት ለማይገኝባቸው አካባቢዎች በFirestore የተደገፈ።"
     ],
     technical: "በReact 19, TypeScript, Tailwind CSS v4, እና Firebase የተገነባ። ለላቀ የትምህርት ጥራት የሰው ሰራሽ አስተውሎትን ይጠቀማል።",
     architecture: "የኢፍቱ ፕላትፎርም የተማከለ የሉዓላዊነት ሥነ-ሕንጻን ይጠቀማል፣ ይህም የትምህርት መረጃዎች በብሔራዊ የዲጂታል ድንበሮች ውስጥ መቆየታቸውን ያረጋግጣል።",

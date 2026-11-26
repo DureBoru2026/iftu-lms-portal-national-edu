@@ -13,8 +13,14 @@ export const db = initializeFirestore(app, {
   ignoreUndefinedProperties: true,
   localCache: memoryLocalCache(),
   experimentalForceLongPolling: true,
-  experimentalAutoDetectLongPolling: false
 }, firebaseConfig.firestoreDatabaseId);
+
+// Cleanup on unload to prevent stale connections
+if (typeof window !== 'undefined') {
+  window.addEventListener('unload', () => {
+    import('firebase/firestore').then(({ terminate }) => terminate(db));
+  });
+}
 
 /**
  * Force a network reconnection attempt.

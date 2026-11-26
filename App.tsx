@@ -284,6 +284,7 @@ const App: React.FC = () => {
   const [isGeneratingExams, setIsGeneratingExams] = useState(false);
   const [examGenProgress, setExamGenProgress] = useState('');
   const [allExamResults, setAllExamResults] = useState<ExamResult[]>([]);
+  const [lastExamResult, setLastExamResult] = useState<ExamResult | null>(null);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [submissions, setSubmissions] = useState<AssignmentSubmission[]>([]);
   const [questionBank, setQuestionBank] = useState<Question[]>([]);
@@ -1104,6 +1105,7 @@ const App: React.FC = () => {
 
   const handleExamComplete = async (result: any) => {
     setUserResults(prev => [result, ...prev]);
+    setLastExamResult(result);
     setActiveExam(null);
     setActiveView('performance');
     
@@ -1117,6 +1119,46 @@ const App: React.FC = () => {
       await dbService.saveExamResult(result);
       await dbService.syncUser(updatedUser);
     }
+  };
+
+  const verifyExamResumeCode = (code: string) => {
+    const normalized = code.trim().toUpperCase();
+    if (!normalized) return { authorized: false };
+
+    if (activeExam?.resumeAuthCode?.trim() && normalized === activeExam.resumeAuthCode.trim().toUpperCase()) {
+      return {
+        authorized: true,
+        authorizerName: activeExam.subject || 'Exam Proctor',
+        authorizerRole: 'Exam Resume Code',
+      };
+    }
+
+    if (systemSettings?.examResumeAuthCode?.trim() && normalized === systemSettings.examResumeAuthCode.trim().toUpperCase()) {
+      return {
+        authorized: true,
+        authorizerName: 'System Administrator',
+        authorizerRole: 'Global Override',
+      };
+    }
+
+    const staffPool = [...users, ...INITIAL_USERS];
+    const authorizedStaff = staffPool.find(u => {
+      const isProctorRole = u.role === 'admin' || u.role === 'teacher' || u.role === 'teaching_assistant';
+      if (!isProctorRole || u.status === 'suspended') return false;
+      const matchesProctorCode = u.proctorAuthCode?.trim() && normalized === u.proctorAuthCode.trim().toUpperCase();
+      const matchesStaffId = u.studentIdNumber?.trim() && normalized === u.studentIdNumber.trim().toUpperCase();
+      return Boolean(matchesProctorCode || matchesStaffId);
+    });
+
+    if (authorizedStaff) {
+      return {
+        authorized: true,
+        authorizerName: authorizedStaff.name,
+        authorizerRole: authorizedStaff.role === 'admin' ? 'Administrator' : 'Teacher',
+      };
+    }
+
+    return { authorized: false };
   };
 
   const renderContent = () => {
@@ -2167,7 +2209,16 @@ const App: React.FC = () => {
           </div>
         );
       case 'performance':
-        return <PerformancePortal results={userResults} exams={exams} currentUser={currentUser || undefined} courses={courses} onCertPaid={handleCertPaid} />;
+        return (
+          <PerformancePortal 
+            results={userResults} 
+            exams={exams} 
+            currentUser={currentUser || undefined} 
+            courses={courses} 
+            onCertPaid={handleCertPaid} 
+            lastResult={lastExamResult || undefined}
+          />
+        );
       case 'leaderboard':
         return <Leaderboard students={users} />;
       case 'profile':
@@ -2315,6 +2366,41 @@ const App: React.FC = () => {
         </div>
       )}
 
+      {/* Global Database Error Overlay */}
+      {dbError && (
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-6 bg-black/80 backdrop-blur-sm animate-fadeIn">
+          <div className="max-w-xl w-full bg-white border-[10px] border-black p-10 rounded-[4rem] shadow-[20px_20px_0px_0px_rgba(239,68,68,1)] space-y-6 text-center">
+            <div className="w-20 h-20 bg-rose-100 border-4 border-black rounded-full flex items-center justify-center text-4xl mx-auto animate-bounce">📡</div>
+            <h3 className="text-3xl font-black uppercase italic tracking-tighter leading-none text-rose-600">Sync Failure.</h3>
+            <p className="text-sm font-bold text-gray-600 uppercase italic">
+              {dbError.includes('reach Cloud Firestore backend') 
+                ? "The Sovereign Registry is currently unreachable. This may be due to restricted network conditions or a temporary service interruption."
+                : dbError}
+            </p>
+            <div className="flex flex-col gap-4">
+              <button 
+                onClick={async () => {
+                  setDbError(null);
+                  const { reconnectDb } = await import('./firebase');
+                  await reconnectDb();
+                  window.location.reload();
+                }}
+                className="w-full py-5 bg-black text-white rounded-[2rem] border-4 border-black font-black uppercase text-sm shadow-[6px_6px_0px_0px_rgba(34,197,94,1)] hover:translate-y-1 transition-all"
+              >
+                Force Re-Synchronization
+              </button>
+              <button 
+                onClick={() => setDbError(null)}
+                className="text-[10px] font-black uppercase text-gray-400 hover:text-black transition-colors"
+              >
+                Continue in Offline Mode
+              </button>
+            </div>
+            <p className="text-[9px] font-black uppercase text-gray-300 pt-4">Registry Protocol 11.10.0 • National Data Security</p>
+          </div>
+        </div>
+      )}
+
       {/* Main Portal Framework */}
       <div className="flex min-h-screen">
         {/* Navigation Layer */}
@@ -2338,6 +2424,7 @@ const App: React.FC = () => {
               exam={activeExam} 
               onComplete={handleExamComplete} 
               onCancel={() => setActiveExam(null)} 
+              onVerifyResumeCode={verifyExamResumeCode}
             />
           ) : (
             <div className="flex flex-col min-h-screen">

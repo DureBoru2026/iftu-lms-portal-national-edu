@@ -13,21 +13,36 @@ import {
   ArrowRight, 
   ArrowLeft,
   ScanFace,
-  Terminal
+  Terminal,
+  Pause,
+  Play,
+  Lock,
+  Eye,
+  EyeOff,
+  KeyRound,
+  ShieldCheck
 } from 'lucide-react';
 import { Exam, Question, ExamResult } from '../types';
+import ExamCountdownTimer, { formatCountdownTime } from './ExamCountdownTimer';
+
+export interface ResumeVerificationResult {
+  authorized: boolean;
+  authorizerName?: string;
+  authorizerRole?: string;
+}
 
 interface ExamEngineProps {
   exam: Exam;
   onComplete: (result: ExamResult) => void;
   onCancel: () => void;
+  onVerifyResumeCode?: (code: string) => ResumeVerificationResult;
 }
 
-const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) => {
+const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel, onVerifyResumeCode }) => {
+  const totalDurationSeconds = Math.max(1, Math.round((exam.durationMinutes || 1) * 60));
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number | string>>({});
-  const [timeLeft, setTimeLeft] = useState(exam.durationMinutes * 60);
-  const [timeSpent, setTimeSpent] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(totalDurationSeconds);
   const [alerts, setAlerts] = useState<string[]>([]);
   const [isStarted, setIsStarted] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
@@ -52,6 +67,11 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
   const [isSebVerified, setIsSebVerified] = useState(false);
   const [canStart, setCanStart] = useState(true);
   const [waitingReason, setWaitingReason] = useState("");
+  const [isPaused, setIsPaused] = useState(false);
+  const [authCodeInput, setAuthCodeInput] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [showAuthCode, setShowAuthCode] = useState(false);
+  const [pauseCount, setPauseCount] = useState(0);
   
   useEffect(() => {
     const checkAvailability = () => {
@@ -100,12 +120,24 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
   }, [exam.sebRequired]);
 
   const answersRef = useRef<Record<string, number | string>>({});
+  const timeSpentRef = useRef<number>(0);
+  const isSubmittedRef = useRef<boolean>(false);
+  const warningTimeoutRef = useRef<number | null>(null);
   const engineRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const authInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     answersRef.current = answers;
   }, [answers]);
+
+  useEffect(() => {
+    return () => {
+      if (warningTimeoutRef.current !== null) {
+        window.clearTimeout(warningTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Enhanced Multi-tone Alert Utility
   const playPatternedSound = (frequency: number, duration: number, count: number, spacing: number = 0.3) => {
@@ -150,64 +182,60 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
 
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden' && isStarted) {
+      if (document.visibilityState === 'hidden' && isStarted && !isPaused) {
         setAlerts(prev => [...prev, `[${new Date().toLocaleTimeString()}] Proctoring Alert: Tab switching detected.`]);
       }
     };
 
     const handleFullscreenChange = () => {
-      if (!document.fullscreenElement && isStarted) {
+      if (!document.fullscreenElement && isStarted && !isPaused) {
         setAlerts(prev => [...prev, `[${new Date().toLocaleTimeString()}] Proctoring Alert: Fullscreen exited.`]);
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
-    
-    let timerId: number;
-    if (isStarted) {
-      timerId = window.setInterval(() => {
-        setTimeSpent(prev => prev + 1);
-        setTimeLeft(prev => {
-          // Warning Triggers: 6 minutes (360s)
-          if (prev === 361) {
-            setShowWarning('6m');
-            setScreenPulse(true);
-            playPatternedSound(440, 0.4, 2, 0.5); // A4 distinctive chime
-            setTimeout(() => {
-              setShowWarning(null);
-              setScreenPulse(false);
-            }, 6000);
-          }
-          // Critical Warning: 1 minute (60s)
-          if (prev === 61) {
-            setShowWarning('1m');
-            setScreenPulse(true);
-            playPatternedSound(987.77, 0.15, 6, 0.15); // B5 Rapid Siren/Beep
-            setTimeout(() => {
-              setShowWarning(null);
-              setScreenPulse(false);
-            }, 10000);
-          }
-
-          if (prev <= 1) {
-            clearInterval(timerId);
-            handleFinalCalculate(true);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
-      if (timerId) clearInterval(timerId);
     };
-  }, [isStarted]);
+  }, [isStarted, isPaused]);
+
+  const handleTimerWarning = (level: '6m' | '1m') => {
+    if (warningTimeoutRef.current !== null) {
+      window.clearTimeout(warningTimeoutRef.current);
+    }
+    setShowWarning(level);
+    setScreenPulse(true);
+    if (level === '6m') {
+      playPatternedSound(440, 0.4, 2, 0.5);
+      warningTimeoutRef.current = window.setTimeout(() => {
+        setShowWarning(null);
+        setScreenPulse(false);
+      }, 6000);
+    } else {
+      playPatternedSound(987.77, 0.15, 6, 0.15);
+      warningTimeoutRef.current = window.setTimeout(() => {
+        setShowWarning(null);
+        setScreenPulse(false);
+      }, 10000);
+    }
+  };
+
+  const handleTimerTick = (nextTimeLeft: number, elapsedSeconds: number) => {
+    timeSpentRef.current = elapsedSeconds;
+    setTimeLeft(nextTimeLeft);
+  };
 
   const enterSecureMode = async () => {
+    isSubmittedRef.current = false;
+    timeSpentRef.current = 0;
+    setTimeLeft(totalDurationSeconds);
+    setIsPaused(false);
+    setAuthCodeInput("");
+    setAuthError("");
+    setPauseCount(0);
     setIsStarted(true);
     try {
       if (engineRef.current && engineRef.current.requestFullscreen) {
@@ -218,10 +246,65 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
     }
   };
 
-  const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
+  const handlePauseExam = () => {
+    if (isSubmittedRef.current || isPaused) return;
+    setShowWarning(null);
+    setScreenPulse(false);
+    setShowReviewModal(false);
+    setAuthCodeInput("");
+    setAuthError("");
+    setShowAuthCode(false);
+    setIsPaused(true);
+    setPauseCount(prev => prev + 1);
+    setAlerts(prev => [
+      ...prev,
+      `[${new Date().toLocaleTimeString()}] Session Paused: Timer suspended & questions hidden.`,
+    ]);
+    window.setTimeout(() => {
+      authInputRef.current?.focus();
+    }, 50);
+  };
+
+  const handleResumeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const candidate = authCodeInput.trim();
+    if (!candidate) {
+      setAuthError("Please enter an admin or teacher authorization code.");
+      authInputRef.current?.focus();
+      return;
+    }
+
+    let verification: ResumeVerificationResult = { authorized: false };
+    if (onVerifyResumeCode) {
+      verification = onVerifyResumeCode(candidate);
+    } else if (exam.resumeAuthCode?.trim()) {
+      const normalized = candidate.toUpperCase();
+      if (normalized === exam.resumeAuthCode.trim().toUpperCase()) {
+        verification = {
+          authorized: true,
+          authorizerName: "Exam Proctor",
+          authorizerRole: "Authorization Code",
+        };
+      }
+    }
+
+    if (verification.authorized) {
+      setAlerts(prev => [
+        ...prev,
+        `[${new Date().toLocaleTimeString()}] Session Resumed: Authorized by ${verification.authorizerName || 'Staff'} (${verification.authorizerRole || 'Proctor'}).`,
+      ]);
+      setAuthCodeInput("");
+      setAuthError("");
+      setShowAuthCode(false);
+      setIsPaused(false);
+    } else {
+      setAuthError("Invalid authorization code. An admin or teacher must enter a valid code to resume.");
+      setAlerts(prev => [
+        ...prev,
+        `[${new Date().toLocaleTimeString()}] Resume Denied: Invalid authorization code attempt.`,
+      ]);
+      authInputRef.current?.focus();
+    }
   };
 
   const handleAnswer = (val: number | string) => {
@@ -273,7 +356,19 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
     setShowReviewModal(true);
   };
 
-  const handleFinalCalculate = (isAuto: boolean) => {
+  const handleFinalCalculate = (isAuto: boolean, elapsedOverride?: number) => {
+    if (isSubmittedRef.current) return;
+    isSubmittedRef.current = true;
+
+    if (isAuto) {
+      setShowReviewModal(false);
+      setShowExitModal(false);
+      setAlerts(prev => [
+        ...prev,
+        `[${new Date().toLocaleTimeString()}] Time expired: Automatic exam submission triggered.`,
+      ]);
+    }
+
     let score = 0;
     const categoryBreakdown: Record<string, { correct: number; total: number }> = {};
     const conceptBreakdown: Record<string, { correct: number; total: number }> = {};
@@ -308,10 +403,11 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
       score,
       totalPoints: exam.totalPoints,
       completedAt: new Date().toISOString(),
-      timeSpentSeconds: timeSpent,
+      timeSpentSeconds: elapsedOverride ?? timeSpentRef.current,
       answers: finalAnswers,
       categoryBreakdown,
-      conceptBreakdown
+      conceptBreakdown,
+      examType: exam.type
     });
   };
 
@@ -369,7 +465,7 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
             <div className="max-w-xl mx-auto pt-6 space-y-6">
               <div className="flex flex-col gap-4">
                  <p className="text-2xl font-black text-slate-800 uppercase italic">Subject: <span className="text-blue-600">{exam.subject}</span></p>
-                 <div className="flex items-center justify-center gap-3">
+                 <div className="flex flex-wrap items-center justify-center gap-3">
                     {exam.sebRequired && (
                       <div className={`px-4 py-1 border-2 border-black rounded-lg text-[10px] font-black uppercase flex items-center gap-2 ${isSebVerified ? 'bg-green-600 text-white' : 'bg-rose-600 text-white animate-pulse'}`}>
                         <ShieldAlert size={10} />
@@ -387,6 +483,10 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
                    </div>
                    <div className="px-4 py-1 bg-purple-100 border-2 border-black rounded-lg text-[10px] font-black uppercase text-purple-700">
                      S{exam.semester} / {exam.academicYear}
+                   </div>
+                   <div className="px-4 py-1 bg-slate-100 border-2 border-black rounded-lg text-[10px] font-black uppercase text-slate-800 flex items-center gap-1.5">
+                     <Clock size={12} />
+                     {exam.durationMinutes} Min Limit
                    </div>
                  </div>
               </div>
@@ -492,59 +592,179 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
       )}
 
       {/* STATUS BAR */}
-      <div className="h-24 bg-black text-white border-b-[10px] border-black flex items-center justify-between px-6 md:px-12 shrink-0">
-        <div className="flex items-center gap-8">
-          <div className="w-12 h-12 bg-blue-600 rounded-2xl border-4 border-white flex items-center justify-center font-black shadow-lg">I</div>
+      <div className="min-h-24 py-2.5 bg-black text-white border-b-[10px] border-black flex flex-wrap items-center justify-between gap-4 px-6 md:px-12 shrink-0">
+        <div className="flex items-center gap-6">
+          <div className="w-12 h-12 bg-blue-600 rounded-2xl border-4 border-white flex items-center justify-center font-black shadow-lg shrink-0">I</div>
           <div className="hidden sm:block">
              <h1 className="text-2xl font-black italic uppercase tracking-tighter leading-none">{exam.title}</h1>
              <p className="text-[10px] font-black uppercase tracking-widest text-blue-400 mt-1 italic">
-               {timeLeft < 60 ? '⚠️ CRITICAL PHASE ACTIVE' : 'Proctored Session'}
+               {isPaused ? '⏸ SESSION PAUSED — AUTHORIZATION REQUIRED' : timeLeft < 60 ? '⚠️ CRITICAL PHASE ACTIVE' : 'Proctored Session'}
              </p>
           </div>
         </div>
         
-        <div className="flex items-center gap-10">
-           {isFocusMode && (
+        <div className="flex items-center gap-3 md:gap-5 flex-wrap justify-end">
+           {isFocusMode && !isPaused && (
              <div className="flex items-center gap-2 px-4 py-2 bg-rose-600 rounded-xl border-4 border-white animate-pulse shadow-lg">
                <div className="w-2 h-2 bg-white rounded-full"></div>
                <span className="text-[10px] font-black uppercase tracking-widest text-white">Focus Mode Active</span>
              </div>
            )}
            <div className={`hidden lg:flex items-center gap-3 px-4 py-2 border-4 border-black rounded-xl font-black text-[10px] uppercase italic ${
-             exam.difficulty === 'Easy' ? 'bg-green-400' : 
-             exam.difficulty === 'Medium' ? 'bg-yellow-400' : 
+             exam.difficulty === 'Easy' ? 'bg-green-400 text-black' : 
+             exam.difficulty === 'Medium' ? 'bg-yellow-400 text-black' : 
              'bg-rose-600 text-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]'
            }`}>
              {exam.difficulty || 'Standard'} Mode
            </div>
-           <div className="flex items-center bg-slate-800 rounded-2xl border-4 border-slate-700 p-1">
-             <button 
-               onClick={() => setViewMode('single')}
-               className={`px-4 py-2 rounded-xl font-black text-[10px] uppercase transition-all flex items-center gap-2 ${viewMode === 'single' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
-             >
-               <Square size={12} /> Single
-             </button>
-             <button 
-               onClick={() => setViewMode('list')}
-               className={`px-4 py-2 rounded-xl font-black text-[10px] uppercase transition-all flex items-center gap-2 ${viewMode === 'list' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
-             >
-               <LayoutList size={12} /> List
-             </button>
-           </div>
-           <div className={`flex items-center gap-6 bg-slate-900 px-8 py-3 rounded-2xl border-4 shadow-inner transition-colors ${timeLeft < 60 ? 'border-rose-600 bg-rose-950 animate-pulse' : (timeLeft < 360 ? 'border-yellow-400 bg-yellow-950' : 'border-slate-700')}`}>
-              <div className="flex flex-col items-end leading-none">
-                <span className={`text-[10px] font-black uppercase opacity-60 mb-1 ${timeLeft < 60 ? 'text-rose-400' : ''}`}>
-                  {timeLeft < 60 ? 'EMERGENCY TIME' : 'Time Remaining'}
-                </span>
-                <span className={`text-4xl font-black tracking-tighter tabular-nums ${timeLeft < 360 ? (timeLeft < 60 ? 'text-white' : 'text-yellow-400') : 'text-white'}`}>
-                  {formatTime(timeLeft)}
-                </span>
-              </div>
-           </div>
-           <button onClick={() => setShowExitModal(true)} className="bg-rose-600 px-8 py-4 rounded-2xl border-4 border-white font-black uppercase text-xs tracking-widest shadow-lg hover:bg-rose-700 transition-colors">EXIT HALL</button>
+           {!isPaused && (
+             <div className="flex items-center bg-slate-800 rounded-2xl border-4 border-slate-700 p-1">
+               <button 
+                 onClick={() => setViewMode('single')}
+                 className={`px-4 py-2 rounded-xl font-black text-[10px] uppercase transition-all flex items-center gap-2 ${viewMode === 'single' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
+               >
+                 <Square size={12} /> Single
+               </button>
+               <button 
+                 onClick={() => setViewMode('list')}
+                 className={`px-4 py-2 rounded-xl font-black text-[10px] uppercase transition-all flex items-center gap-2 ${viewMode === 'list' ? 'bg-blue-600 text-white shadow-lg' : 'text-slate-400 hover:text-white'}`}
+               >
+                 <LayoutList size={12} /> List
+               </button>
+             </div>
+           )}
+           <ExamCountdownTimer
+             durationMinutes={exam.durationMinutes}
+             isActive={isStarted}
+             isPaused={isPaused}
+             onTick={handleTimerTick}
+             onWarning={handleTimerWarning}
+             onTimeUp={(elapsed) => handleFinalCalculate(true, elapsed)}
+           />
+           <button
+             type="button"
+             onClick={handlePauseExam}
+             disabled={isPaused}
+             aria-label="Pause exam session"
+             className="bg-amber-400 text-black px-5 py-3.5 rounded-2xl border-4 border-white font-black uppercase text-xs tracking-wider shadow-lg hover:bg-amber-300 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+           >
+             <Pause size={15} />
+             Pause
+           </button>
+           <button onClick={() => setShowExitModal(true)} className="bg-rose-600 px-6 md:px-7 py-3.5 rounded-2xl border-4 border-white font-black uppercase text-xs tracking-widest shadow-lg hover:bg-rose-700 transition-colors whitespace-nowrap shrink-0">EXIT HALL</button>
         </div>
       </div>
 
+      {isPaused ? (
+        <div className="flex-1 overflow-y-auto bg-slate-950/95 flex items-center justify-center p-6 md:p-12">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="w-full max-w-xl bg-white border-8 border-black rounded-[3rem] p-8 md:p-12 shadow-[20px_20px_0px_0px_rgba(251,191,36,1)] space-y-8 relative overflow-hidden"
+          >
+            <div className="absolute top-0 left-0 w-full h-3 bg-amber-400" />
+
+            <div className="flex items-start gap-5 pt-2">
+              <div className="w-16 h-16 rounded-2xl bg-amber-100 border-4 border-black flex items-center justify-center shrink-0 text-amber-700">
+                <Lock size={30} />
+              </div>
+              <div className="space-y-1.5">
+                <p className="text-xs font-black uppercase tracking-widest text-amber-700 flex items-center gap-2">
+                  <ShieldCheck size={14} />
+                  Session Suspended · Questions Hidden
+                </p>
+                <h2 className="text-3xl md:text-4xl font-black tracking-tight text-slate-900 leading-tight">
+                  Proctor Authorization Required
+                </h2>
+              </div>
+            </div>
+
+            <p className="text-sm md:text-base font-medium text-slate-600 leading-relaxed">
+              Your exam countdown is suspended and all questions are locked from view. To resume this session, an administrator or teacher must enter their authorization code below.
+            </p>
+
+            <div className="grid grid-cols-3 gap-3 bg-slate-50 border-4 border-black rounded-2xl p-4 text-center">
+              <div>
+                <p className="text-[11px] font-bold uppercase text-slate-500">Time Frozen</p>
+                <p className="text-xl font-black font-mono tabular-nums text-slate-900 mt-0.5">
+                  {formatCountdownTime(timeLeft)}
+                </p>
+              </div>
+              <div className="border-x-2 border-slate-200">
+                <p className="text-[11px] font-bold uppercase text-slate-500">Answered</p>
+                <p className="text-xl font-black tabular-nums text-slate-900 mt-0.5">
+                  {answeredCount} / {exam.questions.length}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase text-slate-500">Pauses</p>
+                <p className="text-xl font-black tabular-nums text-slate-900 mt-0.5">
+                  {pauseCount}
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleResumeSubmit} className="space-y-5">
+              <div className="space-y-2">
+                <label htmlFor="proctor-auth-code" className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <KeyRound size={14} />
+                  Admin or Teacher Authorization Code
+                </label>
+                <div className="relative">
+                  <input
+                    id="proctor-auth-code"
+                    ref={authInputRef}
+                    type={showAuthCode ? 'text' : 'password'}
+                    autoComplete="off"
+                    value={authCodeInput}
+                    onChange={(e) => {
+                      setAuthCodeInput(e.target.value);
+                      if (authError) setAuthError('');
+                    }}
+                    placeholder="Enter authorization code..."
+                    className={`w-full px-5 py-4 pr-14 bg-white border-4 rounded-2xl font-mono font-bold text-lg text-slate-900 outline-none transition-colors ${
+                      authError
+                        ? 'border-rose-600 focus:ring-4 focus:ring-rose-200'
+                        : 'border-black focus:ring-4 focus:ring-blue-200'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAuthCode(prev => !prev)}
+                    aria-label={showAuthCode ? 'Hide authorization code' : 'Show authorization code'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
+                  >
+                    {showAuthCode ? <EyeOff size={20} /> : <Eye size={20} />}
+                  </button>
+                </div>
+                {authError && (
+                  <p role="alert" className="text-xs font-bold text-rose-700 bg-rose-50 border-2 border-rose-300 rounded-xl px-3.5 py-2.5 flex items-center gap-2">
+                    <AlertCircle size={15} className="shrink-0" />
+                    <span>{authError}</span>
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-4 pt-2">
+                <button
+                  type="submit"
+                  className="flex-1 py-4 px-6 bg-blue-600 text-white border-4 border-black rounded-2xl font-black uppercase text-sm tracking-wider shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:bg-blue-700 active:translate-y-0.5 active:shadow-none transition-all flex items-center justify-center gap-2 whitespace-nowrap"
+                >
+                  <Play size={16} />
+                  Verify & Resume Exam
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowExitModal(true)}
+                  className="py-4 px-6 bg-slate-100 text-slate-900 border-4 border-black rounded-2xl font-black uppercase text-sm tracking-wider hover:bg-slate-200 transition-colors whitespace-nowrap"
+                >
+                  Exit Hall
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      ) : (
       <div className="flex-1 flex overflow-hidden relative">
         {/* PROCTOR FEED - FLOATING */}
         <div className="absolute bottom-10 right-10 w-48 h-64 bg-black border-4 border-black rounded-[3rem] overflow-hidden shadow-[20px_20px_0px_0px_rgba(0,0,0,0.5)] z-50 group hover:scale-110 transition-transform">
@@ -740,17 +960,31 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
         </div>
 
         {/* SIDEBAR */}
-        <div className="hidden xl:flex w-[400px] bg-white border-l-[10px] border-black flex flex-col shrink-0">
+        <div className="hidden xl:flex w-[400px] bg-white border-l-[10px] border-black flex-col shrink-0">
            <div className="p-12 space-y-12 flex-1 overflow-y-auto">
               <div className="bg-slate-900 text-white p-10 rounded-[3.5rem] border-8 border-black space-y-6 shadow-xl">
                  <div className="flex justify-between items-center">
                     <p className="text-[11px] font-black uppercase tracking-[0.4em] text-blue-400">Ledger Mapping</p>
-                    <span className="text-xl font-black italic">{Math.round((answeredCount / exam.questions.length) * 100)}%</span>
+                    <span className="text-xl font-black italic tabular-nums">{Math.round((answeredCount / exam.questions.length) * 100)}%</span>
                  </div>
                  <div className="h-4 w-full bg-slate-800 rounded-full border-2 border-black overflow-hidden shadow-inner">
                     <div className="h-full bg-blue-500 transition-all duration-700" style={{ width: `${(answeredCount / exam.questions.length) * 100}%` }} />
                  </div>
                  <p className="text-center text-[10px] font-black uppercase tracking-[0.2em]">{answeredCount} Units Validated of {exam.questions.length}</p>
+                 <div className="pt-4 border-t border-white/10 space-y-3">
+                   <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest">
+                     <span className="text-slate-400">Clock Remaining</span>
+                     <span className={`font-mono tabular-nums ${timeLeft <= 60 ? 'text-rose-400' : timeLeft <= 360 ? 'text-amber-300' : 'text-white'}`}>
+                       {formatCountdownTime(timeLeft)}
+                     </span>
+                   </div>
+                   <div className="h-2.5 w-full bg-slate-800 rounded-full border border-black overflow-hidden">
+                     <div
+                       className={`h-full transition-all duration-300 ${timeLeft <= 60 ? 'bg-rose-500' : timeLeft <= 360 ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                       style={{ width: `${Math.max(0, Math.min(100, Math.round((timeLeft / totalDurationSeconds) * 100)))}%` }}
+                     />
+                   </div>
+                 </div>
               </div>
               
               <div className="space-y-8">
@@ -808,9 +1042,10 @@ const ExamEngine: React.FC<ExamEngineProps> = ({ exam, onComplete, onCancel }) =
            </div>
         </div>
       </div>
+      )}
 
       {/* FINAL CONFIRMATION / REVIEW MODAL */}
-      {showReviewModal && reviewData && (
+      {!isPaused && showReviewModal && reviewData && (
         <div className="fixed inset-0 z-[10005] bg-black/80 backdrop-blur-md flex items-center justify-center p-6 animate-fadeIn">
           <div className="bg-white border-[12px] border-black rounded-[5rem] w-full max-w-5xl h-[90vh] flex flex-col p-8 md:p-16 shadow-[40px_40px_0px_0px_rgba(34,197,94,1)] relative overflow-hidden">
             <div className="absolute top-0 left-0 w-full h-6 ethiopian-gradient"></div>

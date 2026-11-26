@@ -1,5 +1,6 @@
 
 import React, { useState, useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { 
   GraduationCap, BookOpen, ClipboardList, 
   FileText, Video, Database, HelpCircle,
@@ -7,9 +8,9 @@ import {
   LayoutDashboard, LogOut, ArrowRight, Book,
   TrendingUp, Settings, Plus, Search,
   Bell, Activity, Users, Sparkles, Rocket, ExternalLink,
-  Edit, Trash2
+  Edit, Trash2, RefreshCw
 } from 'lucide-react';
-import { User, Exam, Question, Grade, Stream, QuestionType, Course, Lesson, Difficulty, Assignment, AssignmentSubmission, EducationLevel, ExamType, CourseMaterial } from '../types';
+import { User, Exam, Question, Grade, Stream, QuestionType, Course, Lesson, Difficulty, Assignment, AssignmentSubmission, EducationLevel, ExamType, CourseMaterial, VideoLabItem } from '../types';
 import { parseExamDocument, generateExamQuestions, parseExamFromDocument, generateQuizFromLessonContent } from '../services/geminiService';
 import { validateExam } from '../services/validationService';
 import { dbService } from '../services/dbService';
@@ -18,7 +19,6 @@ import { getEthiopianDateString } from '../lib/dateUtils';
 import { NotificationCenter } from './NotificationCenter';
 import { VideoGenerator } from './VideoGenerator';
 import { getSubjectsBySelection } from '../constants';
-import { motion } from 'framer-motion';
 import I2LMSLogo from './I2LMSLogo';
 
 const PreviewExamModal: React.FC<{ 
@@ -812,7 +812,13 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   const [gradingSubId, setGradingSubId] = useState<string | null>(null);
   const [generatedQuestions, setGeneratedQuestions] = useState<Question[]>([]);
   const [showGenPreview, setShowGenPreview] = useState(false);
+  const [notification, setNotification] = useState<{message: string, type: 'success' | 'error' | 'info'} | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const showNotification = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
+    setNotification({ message, type });
+    setTimeout(() => setNotification(null), 3000);
+  };
 
   const navSections = [
     {
@@ -838,6 +844,17 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       ]
     }
   ];
+
+  const [videos, setVideos] = useState<VideoLabItem[]>([]);
+  const [videoSearch, setVideoSearch] = useState('');
+  const [isVideoGenerating, setIsVideoGenerating] = useState(false);
+
+  useEffect(() => {
+    const unsub = dbService.subscribeToVideos((data) => {
+      setVideos(data);
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -1330,6 +1347,9 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     fileName: ''
   });
 
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+
   const handleSaveCourse = () => {
     if (!newCourse.title || !newCourse.lessons?.length) {
       alert("Please ensure the course has a title and at least one lesson.");
@@ -1363,16 +1383,35 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
     });
   };
 
-  const addLesson = () => {
+  const addLesson = async () => {
     if (!currentLesson.title || !currentLesson.content) {
       alert("Lesson title and content are required.");
       return;
     }
+
+    let finalVideoUrl = currentLesson.videoUrl || '';
+    
+    if (videoFile && currentLesson.contentType === 'video') {
+      setIsUploadingVideo(true);
+      try {
+        const url = await dbService.uploadFile('lessons/videos', videoFile);
+        finalVideoUrl = url;
+      } catch (err) {
+        console.error("Video upload failed:", err);
+        setNotification({ message: 'Video upload failed. Check your connection.', type: 'error' });
+        setIsUploadingVideo(false);
+        return;
+      }
+      setIsUploadingVideo(false);
+      setVideoFile(null);
+    }
+
     const lesson = { 
       ...currentLesson, 
       id: currentLesson.id || `lesson-${Date.now()}`,
       duration: currentLesson.duration || '15 mins',
-      type: currentLesson.contentType === 'video' ? 'video' : 'reading'
+      type: currentLesson.contentType === 'video' ? 'video' : 'reading',
+      videoUrl: finalVideoUrl
     } as Lesson;
 
     const updatedLessons = [...(newCourse.lessons || [])];
@@ -1448,34 +1487,34 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
       >
         <div className="flex flex-col h-full">
           {/* Sidebar Header */}
-          <div className="p-8 border-b-4 border-white/10 flex items-center justify-between">
-            <div className={`flex items-center gap-4 ${!isSidebarOpen && 'hidden'}`}>
+          <div className="p-6 border-b-4 border-white/10 flex items-center justify-between">
+            <div className={`flex items-center gap-3 ${!isSidebarOpen && 'hidden'}`}>
               <I2LMSLogo size="sm" />
             </div>
             <button 
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="p-2 hover:bg-white/10 rounded-xl transition-colors hidden md:block"
+              className="p-1.5 hover:bg-white/10 rounded-xl transition-colors hidden md:block"
             >
-              {isSidebarOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
             <button 
               onClick={() => setIsMobileMenuOpen(false)}
-              className="p-2 hover:bg-white/10 rounded-xl transition-colors md:hidden"
+              className="p-1.5 hover:bg-white/10 rounded-xl transition-colors md:hidden"
             >
-              <X className="w-6 h-6" />
+              <X size={20} />
             </button>
           </div>
 
           {/* Navigation Items */}
-          <nav className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
+          <nav className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
             {navSections.map((section, idx) => (
-              <div key={idx} className="space-y-4">
+              <div key={idx} className="space-y-3">
                 {isSidebarOpen && (
-                  <p className="text-[10px] font-black uppercase tracking-[0.3em] text-gray-500 px-4">
+                  <p className="text-[8px] font-black uppercase tracking-[0.2em] text-gray-500 px-3">
                     {section.title}
                   </p>
                 )}
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   {section.items.map((item) => {
                     const Icon = item.icon;
                     const isActive = activeTab === item.id;
@@ -1486,19 +1525,19 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                           setActiveTab(item.id as any);
                           setIsMobileMenuOpen(false);
                         }}
-                        className={`w-full flex items-center gap-4 p-4 rounded-2xl transition-all group relative ${
+                        className={`w-full flex items-center gap-3 p-3 rounded-xl transition-all group relative ${
                           isActive 
-                            ? 'bg-orange-600 text-white shadow-[4px_4px_0px_0px_rgba(255,255,255,1)]' 
+                            ? 'bg-orange-600 text-white shadow-[2px_2px_0px_0px_rgba(255,255,255,1)]' 
                             : 'text-gray-400 hover:bg-white/5 hover:text-white'
                         }`}
                         title={!isSidebarOpen ? item.label : ''}
                       >
-                        <Icon className={`w-6 h-6 shrink-0 ${isActive ? 'scale-110' : 'group-hover:scale-110'} transition-transform`} />
+                        <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'scale-110' : 'group-hover:scale-110'} transition-transform`} />
                         {isSidebarOpen && (
-                          <span className="font-black uppercase italic text-xs tracking-tight">{item.label}</span>
+                          <span className="font-black uppercase italic text-[10px] tracking-tight">{item.label}</span>
                         )}
                         {isActive && isSidebarOpen && (
-                          <ChevronRight className="w-4 h-4 ml-auto" />
+                          <ChevronRight className="w-3 h-3 ml-auto" />
                         )}
                       </button>
                     );
@@ -1545,7 +1584,7 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
       {/* Main Content Area */}
       <main 
-        className={`flex-1 transition-all duration-500 p-4 md:p-8 lg:p-12 min-w-0 flex flex-col w-full max-w-full overflow-x-hidden ${
+        className={`flex-1 transition-all duration-500 p-4 md:p-8 min-w-0 flex flex-col w-full max-w-full overflow-x-hidden ${
           isSidebarOpen ? 'lg:ml-80 ml-0 md:ml-24' : 'md:ml-24 ml-0'
         }`}
       >
@@ -1572,19 +1611,37 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           </div>
         </div>
 
-        <div className="space-y-12 animate-fadeIn pb-32 relative">
+        <div className="space-y-6 animate-fadeIn pb-32 relative">
+          <AnimatePresence>
+            {notification && (
+              <motion.div 
+                initial={{ opacity: 0, y: -20, x: 20 }}
+                animate={{ opacity: 1, y: 0, x: 0 }}
+                exit={{ opacity: 0, y: -20, x: 20 }}
+                className={`fixed top-24 right-8 z-[10000] px-6 py-4 rounded-2xl border-4 border-black font-black uppercase text-xs shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex items-center gap-3 ${
+                  notification.type === 'success' ? 'bg-green-500 text-white' : 
+                  notification.type === 'error' ? 'bg-rose-500 text-white' : 'bg-blue-500 text-white'
+                }`}
+              >
+                <div className="w-6 h-6 bg-white/20 rounded-full flex items-center justify-center">
+                  {notification.type === 'success' ? '✓' : notification.type === 'error' ? '✕' : 'ℹ'}
+                </div>
+                {notification.message}
+              </motion.div>
+            )}
+          </AnimatePresence>
           <NotificationCenter userId={currentUser.id} />
           
           {/* Header Bar */}
-          <div className="bg-black text-white p-6 md:p-12 rounded-[3rem] md:rounded-[5rem] border-4 md:border-8 border-black shadow-[10px_10px_0px_0px_rgba(249,115,22,1)] md:shadow-[25px_25px_0px_0px_rgba(249,115,22,1)] flex flex-col md:flex-row justify-between items-center gap-6 md:gap-10">
+          <div className="bg-black text-white p-4 md:p-8 rounded-[2rem] md:rounded-[3rem] border-4 border-4 border-black shadow-[8px_8px_0px_0px_rgba(249,115,22,1)] flex flex-col md:flex-row justify-between items-center gap-6 md:gap-10">
             <div className="text-center md:text-left min-w-0">
-               <h2 className="text-3xl sm:text-4xl md:text-6xl font-black uppercase italic tracking-tighter leading-none text-white break-words">
+               <h2 className="text-2xl sm:text-3xl md:text-4xl font-black uppercase italic tracking-tighter leading-none text-white break-words">
                  {navSections.flatMap(s => s.items).find(i => i.id === activeTab)?.label || 'Faculty Dashboard'}.
                </h2>
-               <p className="text-orange-400 font-black uppercase tracking-widest text-[10px] mt-4">Authorized Faculty Hub: {currentUser?.name}</p>
+               <p className="text-orange-400 font-black uppercase tracking-widest text-[10px] mt-2">Authorized Faculty Hub: {currentUser?.name}</p>
                
                {/* Faculty Action Hub */}
-               <div className="flex flex-wrap gap-3 mt-8">
+               <div className="flex flex-wrap gap-3 mt-4">
                   <button 
                     onClick={() => { setActiveTab('exams'); setIsCreating(true); setWizardStep(1); }}
                     className="px-5 py-2.5 bg-orange-600 hover:bg-orange-500 text-white rounded-xl border-2 border-white/20 font-black uppercase text-[9px] shadow-lg flex items-center gap-2"
@@ -1624,6 +1681,9 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
             <div>
               <h2 className="text-5xl font-black uppercase tracking-tighter italic leading-none text-blue-900">Mock Repository.</h2>
               <p className="text-blue-600 font-black uppercase text-sm mt-4 tracking-[0.3em]">Official EAES Standard Creator</p>
+              <p className="text-xs font-bold text-slate-600 mt-3">
+                Teacher Proctor Resume Code: <span className="font-mono font-black text-slate-900 select-all">{currentUser.proctorAuthCode || currentUser.studentIdNumber}</span>
+              </p>
             </div>
             <div className="flex gap-4">
               <button 
@@ -1948,8 +2008,132 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           ))}
         </div>
       ) : activeTab === 'videos' ? (
-        <div className="mt-8">
-          <VideoGenerator />
+        <div className="space-y-12 animate-fadeIn">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8">
+            <div>
+              <h3 className="text-4xl font-black uppercase italic tracking-tighter text-purple-900 leading-none">Video Lab</h3>
+              <p className="text-gray-500 font-bold mt-2">Manage and generate educational video assets for your courses.</p>
+            </div>
+            <div className="flex flex-wrap gap-4 w-full md:w-auto">
+              <div className="relative flex-1 md:w-80">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                <input 
+                  type="text" 
+                  placeholder="Search assets..." 
+                  className="w-full pl-12 pr-4 py-4 border-4 border-black rounded-2xl font-bold bg-white focus:bg-purple-50 transition-all text-xs"
+                  value={videoSearch}
+                  onChange={(e) => setVideoSearch(e.target.value)}
+                />
+              </div>
+              <label className="bg-amber-600 text-white px-6 py-4 rounded-2xl border-4 border-black font-black uppercase text-xs shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all flex items-center gap-2 cursor-pointer">
+                {isUploadingVideo ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plus size={18} />}
+                {isUploadingVideo ? 'Deploying...' : 'Upload Asset'}
+                <input 
+                  type="file" 
+                  className="hidden" 
+                  accept="video/*" 
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setIsUploadingVideo(true);
+                      try {
+                        const url = await dbService.uploadFile(`videos/${Date.now()}_${file.name}`, file);
+                        const newVideo: VideoLabItem = {
+                          id: Date.now().toString(),
+                          title: file.name.replace(/\.[^/.]+$/, ""),
+                          url: url,
+                          thumbnailUrl: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&q=80&w=600',
+                          description: 'Instructor uploaded educational asset.',
+                          subject: 'General',
+                          grade: Grade.G12,
+                          createdBy: currentUser.name,
+                          createdAt: new Date().toISOString()
+                        };
+                        await dbService.addVideo(newVideo);
+                        showNotification("Sovereign Video Asset deployed.", "success");
+                      } catch (err) {
+                        console.error(err);
+                        showNotification("Upload failed.", "error");
+                      } finally {
+                        setIsUploadingVideo(false);
+                      }
+                    }
+                  }} 
+                />
+              </label>
+              <button 
+                onClick={() => setIsVideoGenerating(!isVideoGenerating)}
+                className="bg-purple-600 text-white px-6 py-4 rounded-2xl border-4 border-black font-black uppercase text-xs shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all flex items-center gap-2"
+              >
+                {isVideoGenerating ? <ArrowRight className="w-4 h-4" /> : <Sparkles className="w-4 h-4" />}
+                {isVideoGenerating ? 'Library' : 'AI Studio'}
+              </button>
+            </div>
+          </div>
+
+          <AnimatePresence mode="wait">
+            {isVideoGenerating ? (
+              <motion.div 
+                key="generator"
+                initial={{ opacity: 0, x: 20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -20 }}
+              >
+                <VideoGenerator />
+              </motion.div>
+            ) : (
+              <motion.div 
+                key="library"
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 20 }}
+                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
+              >
+                {videos.filter(v => v.title.toLowerCase().includes(videoSearch.toLowerCase()) || v.subject.toLowerCase().includes(videoSearch.toLowerCase())).map((video) => (
+                  <div key={video.id} className="bg-white border-4 border-black rounded-[2.5rem] overflow-hidden shadow-[12px_12px_0px_0px_rgba(0,0,0,1)] group hover:-translate-y-2 transition-all">
+                    <div className="aspect-video bg-black relative">
+                      <video src={video.url} className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" />
+                      <div className="absolute top-4 left-4 flex gap-2">
+                         <span className="bg-white px-3 py-1 border-2 border-black rounded-lg text-[8px] font-black uppercase text-purple-600">{video.subject}</span>
+                         {video.grade && <span className="bg-black text-white px-3 py-1 border-2 border-black rounded-lg text-[8px] font-black uppercase">{video.grade}</span>}
+                      </div>
+                    </div>
+                    <div className="p-6 space-y-4">
+                      <h4 className="text-xl font-black uppercase italic leading-none">{video.title}</h4>
+                      <p className="text-sm font-bold text-gray-500 line-clamp-2">{video.description}</p>
+                      <div className="flex items-center justify-between pt-4 border-t-2 border-dashed border-gray-200">
+                        <div className="flex items-center gap-2">
+                           <div className="w-8 h-8 rounded-full border-2 border-black bg-purple-100 flex items-center justify-center text-xs">🎥</div>
+                           <p className="text-[10px] font-black uppercase text-gray-400 italic">{new Date(video.createdAt).toLocaleDateString()}</p>
+                        </div>
+                        <div className="flex gap-2">
+                          <button 
+                            onClick={async () => {
+                              if(confirm('Purge this asset?')) {
+                                await dbService.deleteVideo(video.id);
+                                showNotification('Video asset purged.', 'info');
+                              }
+                            }}
+                            className="p-3 bg-rose-50 border-2 border-black rounded-xl hover:bg-rose-100 text-rose-600 transition-all"
+                          >
+                            <Trash2 className="w-5 h-5" />
+                          </button>
+                          <a 
+                            href={video.url} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="p-3 bg-blue-50 border-2 border-black rounded-xl hover:bg-blue-100 text-blue-600 transition-all"
+                          >
+                            <ExternalLink className="w-5 h-5" />
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       ) : activeTab === 'questions' ? (
         <QuestionBankView 
@@ -2156,7 +2340,7 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       </div>
                       <div className="md:col-span-2 space-y-4">
                         <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">
-                          {currentLesson.contentType === 'document' ? 'Upload Lesson Document' : 'Resource URL'}
+                          {currentLesson.contentType === 'document' ? 'Upload Lesson Document' : (currentLesson.contentType === 'video' ? 'Video Upload / URL' : 'Resource URL')}
                         </label>
                         {currentLesson.contentType === 'document' ? (
                           <div className="flex flex-col gap-4">
@@ -2183,8 +2367,32 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                               <p className="text-xs font-black text-blue-600 uppercase">Selected: {currentLesson.fileName}</p>
                             )}
                           </div>
+                        ) : currentLesson.contentType === 'video' ? (
+                          <div className="space-y-4">
+                            <div className="flex flex-col md:flex-row gap-4">
+                              <div className="flex-1">
+                                <label className="text-[8px] font-black uppercase text-gray-400 mb-1 block">Option A: Upload Video File (Faster)</label>
+                                <input 
+                                  type="file" 
+                                  accept="video/*"
+                                  className="w-full p-4 border-4 border-black rounded-xl font-black bg-white shadow-inner"
+                                  onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                                />
+                                {videoFile && <p className="text-[10px] font-bold text-green-600 mt-1 uppercase">Ready: {videoFile.name}</p>}
+                              </div>
+                              <div className="flex-1">
+                                <label className="text-[8px] font-black uppercase text-gray-400 mb-1 block">Option B: Video URL (YouTube/Direct)</label>
+                                <input 
+                                  className="w-full p-4 border-4 border-black rounded-xl font-black focus:bg-white bg-white" 
+                                  placeholder="https://youtube.com/..." 
+                                  value={currentLesson.videoUrl || ''} 
+                                  onChange={e => setCurrentLesson({...currentLesson, videoUrl: e.target.value})} 
+                                />
+                              </div>
+                            </div>
+                          </div>
                         ) : (
-                          <input className="w-full p-6 border-4 border-black rounded-2xl font-black" placeholder={currentLesson.contentType === 'video' ? 'YouTube URL' : 'PDF URL'} value={currentLesson.contentType === 'video' ? currentLesson.videoUrl : currentLesson.pdfUrl} onChange={e => setCurrentLesson({...currentLesson, [currentLesson.contentType === 'video' ? 'videoUrl' : 'pdfUrl']: e.target.value})} />
+                          <input className="w-full p-6 border-4 border-black rounded-2xl font-black" placeholder="PDF URL" value={currentLesson.pdfUrl || ''} onChange={e => setCurrentLesson({...currentLesson, pdfUrl: e.target.value})} />
                         )}
                       </div>
                       <div className="md:col-span-2 space-y-4">
@@ -2225,46 +2433,32 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex justify-end">
+                        <div className="flex justify-end gap-4 mt-4">
                           <button 
                             onClick={handleGenerateLessonQuiz}
                             disabled={isGeneratingQuiz || !currentLesson.content.trim()}
                             className="px-6 py-3 bg-blue-600 text-white rounded-xl border-4 border-black font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all disabled:opacity-50"
                           >
-                            {isGeneratingQuiz ? 'Generating...' : '✨ Generate Quiz from Content'}
+                            {isGeneratingQuiz ? 'Generating...' : '✨ Generate Quiz'}
                           </button>
                         </div>
                       </div>
 
-                      {lessonQuizPreview.length > 0 && (
-                        <div className="md:col-span-2 space-y-6 bg-white p-8 rounded-[2rem] border-4 border-black">
-                          <div className="flex justify-between items-center border-b-4 border-black pb-4">
-                            <h5 className="text-xl font-black uppercase italic text-blue-900">Quiz Preview</h5>
-                            <button onClick={() => setLessonQuizPreview([])} className="text-rose-600 font-black uppercase text-xs">Discard</button>
-                          </div>
-                          <div className="space-y-4 max-h-60 overflow-y-auto pr-2">
-                            {lessonQuizPreview.map((q, idx) => (
-                              <div key={idx} className="p-4 bg-gray-50 border-2 border-black rounded-xl">
-                                <p className="font-bold text-sm italic">"{q.text}"</p>
-                                <p className="text-[10px] font-black text-blue-600 uppercase mt-1">{q.type} • {q.points} Points</p>
-                              </div>
-                            ))}
-                          </div>
-                          <button 
-                            onClick={addLessonQuiz}
-                            className="w-full py-4 bg-black text-white rounded-xl border-4 border-black font-black uppercase text-sm shadow-[4px_4px_0px_0px_rgba(59,130,246,1)] hover:translate-y-1 transition-all"
-                          >
-                            Add {lessonQuizPreview.length} Questions to Lesson
-                          </button>
-                        </div>
-                      )}
+                      <button 
+                        onClick={addLesson} 
+                        disabled={isUploadingVideo}
+                        className="md:col-span-2 w-full py-6 bg-yellow-500 text-black rounded-2xl border-4 border-black font-black uppercase shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all disabled:opacity-50 flex items-center justify-center gap-4"
+                      >
+                        {isUploadingVideo ? (
+                          <>
+                            <RefreshCw className="w-6 h-6 animate-spin" />
+                            Uploading Video...
+                          </>
+                        ) : (
+                          editingLessonIndex !== null ? 'Update Lesson' : '＋ Add Lesson to Curriculum'
+                        )}
+                      </button>
                     </div>
-                    <button onClick={addLesson} className="w-full py-6 bg-purple-600 text-white rounded-2xl border-4 border-black font-black uppercase shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all">
-                      {editingLessonIndex !== null ? 'Update Lesson' : '＋ Add Lesson to Curriculum'}
-                    </button>
-                    {editingLessonIndex !== null && (
-                      <button onClick={() => { setEditingLessonIndex(null); setCurrentLesson({ title: '', content: '', contentType: 'video', videoUrl: '', pdfUrl: '', fileUrl: '', fileName: '' }); }} className="w-full mt-4 text-rose-600 font-black uppercase text-xs">Cancel Edit</button>
-                    )}
                   </div>
 
                   {newCourse.lessons && newCourse.lessons.length > 0 && (
@@ -2921,6 +3115,15 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                       </div>
                     )}
                     <div className="md:col-span-2 space-y-4">
+                      <label className="text-[10px] font-black uppercase tracking-[0.5em] text-gray-400">Pause-Resume Authorization Code (Optional)</label>
+                      <input 
+                        className="w-full p-8 border-4 border-black rounded-[2.5rem] text-xl font-mono uppercase outline-none" 
+                        placeholder={`Custom code or use your Staff ID (${currentUser.proctorAuthCode || currentUser.studentIdNumber})`} 
+                        value={newExam.resumeAuthCode || ''} 
+                        onChange={e => setNewExam({...newExam, resumeAuthCode: e.target.value})} 
+                      />
+                    </div>
+                    <div className="md:col-span-2 space-y-4">
                       <label className="text-[10px] font-black uppercase tracking-[0.5em] text-gray-400">Exam Instructions</label>
                       <textarea 
                         className="w-full p-8 border-4 border-black rounded-[2.5rem] font-black text-xl outline-none min-h-[150px]" 
@@ -3199,7 +3402,7 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
           }}
         />
       )}
-        </div>
+      </div>
       </main>
     </div>
   );
