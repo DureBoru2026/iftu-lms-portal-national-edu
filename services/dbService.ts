@@ -197,9 +197,11 @@ export const dbService = {
     });
   },
 
-  subscribeToSubmissions(callback: (submissions: AssignmentSubmission[]) => void, onError?: (error: any) => void): Unsubscribe {
+  subscribeToSubmissions(callback: (submissions: AssignmentSubmission[]) => void, onError?: (error: any) => void, studentId?: string): Unsubscribe {
     const path = 'submissions';
-    const q = collection(db, path);
+    const q = studentId
+      ? query(collection(db, path), where('studentId', '==', studentId))
+      : collection(db, path);
     return onSnapshot(q, (snapshot) => {
       const submissions = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AssignmentSubmission));
       callback(submissions);
@@ -209,9 +211,11 @@ export const dbService = {
     });
   },
 
-  subscribeToExamResults(callback: (results: ExamResult[]) => void, onError?: (error: any) => void): Unsubscribe {
+  subscribeToExamResults(callback: (results: ExamResult[]) => void, onError?: (error: any) => void, studentId?: string): Unsubscribe {
     const path = 'exam_results';
-    const q = collection(db, path);
+    const q = studentId
+      ? query(collection(db, path), where('studentId', '==', studentId))
+      : collection(db, path);
     return onSnapshot(q, (snapshot) => {
       const results = snapshot.docs.map(doc => ({ ...doc.data() } as ExamResult));
       callback(results);
@@ -811,11 +815,12 @@ export const dbService = {
     const path = 'notifications';
     const q = query(
       collection(db, path),
-      where('userId', '==', userId),
-      orderBy('createdAt', 'desc')
+      where('userId', '==', userId)
     );
     return onSnapshot(q, (snapshot) => {
-      const notifications = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as AppNotification));
+      const notifications = snapshot.docs
+        .map(doc => ({ id: doc.id, ...doc.data() } as AppNotification))
+        .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
       callback(notifications);
     }, (error) => {
       handleFirestoreError(error, OperationType.LIST, path, true);
@@ -1249,8 +1254,7 @@ export const dbService = {
           category: 'guide',
           tag: 'VIDEO',
           date: new Date().toISOString().split('T')[0],
-          image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&q=80&w=800',
-          video: '/assets/news/guide_video.mp4'
+          image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&q=80&w=800'
         }
       ];
 

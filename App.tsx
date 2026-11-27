@@ -261,6 +261,7 @@ const App: React.FC = () => {
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeExam, setActiveExam] = useState<Exam | null>(null);
   const [preSelectedExamId, setPreSelectedExamId] = useState<string | null>(null);
+  const [preSelectedCourseId, setPreSelectedCourseId] = useState<string | null>(null);
   const [activeOralTopic, setActiveOralTopic] = useState<string | null>(null);
   const [userResults, setUserResults] = useState<ExamResult[]>([]);
   const [simulatedMessages, setSimulatedMessages] = useState<{id: string, to?: string, text: string, date: string}[]>([
@@ -429,8 +430,7 @@ const App: React.FC = () => {
           category: 'guide',
           tag: 'VIDEO',
           date: new Date().toISOString().split('T')[0],
-          image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&q=80&w=800',
-          video: '/assets/news/guide_video.mp4'
+          image: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&q=80&w=800'
         }
       ];
       for (const item of officialNews) {
@@ -502,9 +502,13 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const handleError = (err: any) => {
-      const msg = err.message || String(err);
+      const msg = err?.message || String(err);
+      if (isDemoSession || !auth.currentUser) {
+        console.warn("Firestore sync skipped in demo/offline session:", msg);
+        return;
+      }
       if (msg.includes('Missing or insufficient permissions')) {
-        setDbError("ACCESS DENIED: Your current session lacks the required sovereign clearance. If you are using a Demo account, please LOG OUT and SIGN IN WITH GOOGLE as an admin.");
+        setDbError("ACCESS DENIED: Your current session lacks the required sovereign clearance. Sign in with an authorized Google Admin account or continue in Offline Mode.");
       } else {
         setDbError(msg || "Database connection error");
       }
@@ -513,10 +517,10 @@ const App: React.FC = () => {
     // Public Data Subscriptions
     const unsubCourses = dbService.subscribeToCourses(async (data) => {
       setCourses(data);
-      if (isLoggedIn && (currentUser?.role === 'admin' || currentUser?.role === 'teacher')) {
+      if (isLoggedIn && !isDemoSession && auth.currentUser && (currentUser?.role === 'admin' || currentUser?.role === 'teacher')) {
         for (const mockCourse of MOCK_COURSES) {
           if (!data.find(c => c.id === mockCourse.id)) {
-            await dbService.syncCourse(mockCourse);
+            await dbService.syncCourse(mockCourse).catch(err => console.warn("Mock course seed skipped:", err));
           }
         }
       }
@@ -526,7 +530,7 @@ const App: React.FC = () => {
       setNews(data);
     }, handleError);
 
-    // Private Data Subscriptions
+    // Private Data Subscriptions (only when authenticated with Firebase Auth, never in Demo mode)
     let unsubExams = () => {};
     let unsubUsers = () => {};
     let unsubResults = () => {};
@@ -534,12 +538,17 @@ const App: React.FC = () => {
     let unsubSubmissions = () => {};
     let unsubQuestionBank = () => {};
 
-    if (isLoggedIn && auth.currentUser) {
+    if (isLoggedIn && !isDemoSession && auth.currentUser) {
+      const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'teacher' || currentUser?.role === 'teaching_assistant' || currentUser?.role === 'content_creator';
+      const studentFilterId = isStaff ? undefined : auth.currentUser.uid;
+
       unsubExams = dbService.subscribeToExams(async (data) => {
         setExams(data);
-        for (const mockExam of MOCK_EXAMS) {
-          if (!data.find(e => e.id === mockExam.id)) {
-            await dbService.addExam(mockExam);
+        if (isStaff) {
+          for (const mockExam of MOCK_EXAMS) {
+            if (!data.find(e => e.id === mockExam.id)) {
+              await dbService.addExam(mockExam).catch(err => console.warn("Mock exam seed skipped:", err));
+            }
           }
         }
       }, handleError);
@@ -562,9 +571,9 @@ const App: React.FC = () => {
       unsubResults = dbService.subscribeToExamResults((data) => {
         setAllExamResults(data);
         if (currentUser) {
-          setUserResults(data.filter(r => r.studentId === currentUser.id));
+          setUserResults(data.filter(r => r.studentId === currentUser.id || r.studentId === auth.currentUser?.uid));
         }
-      }, handleError);
+      }, handleError, studentFilterId);
 
       unsubAssignments = dbService.subscribeToAssignments((data) => {
         setAssignments(data);
@@ -572,7 +581,7 @@ const App: React.FC = () => {
 
       unsubSubmissions = dbService.subscribeToSubmissions((data) => {
         setSubmissions(data);
-      }, handleError);
+      }, handleError, studentFilterId);
 
       unsubQuestionBank = dbService.subscribeToQuestionBank((data) => {
         setQuestionBank(data);
@@ -589,7 +598,7 @@ const App: React.FC = () => {
       unsubSubmissions();
       unsubQuestionBank();
     };
-  }, [isLoggedIn, currentUser?.id]);
+  }, [isLoggedIn, isDemoSession, currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged(async (authUser) => {
@@ -656,7 +665,7 @@ const App: React.FC = () => {
             setShowProfilePrompt(true);
           }
           
-          if (activeView === 'login') {
+          if (activeView === 'login' && !preSelectedCourseId && !viewingCourse) {
             handleNavClick(profile.role === 'admin' ? 'admin' : profile.role === 'teacher' || profile.role === 'teaching_assistant' ? 'teacher' : 'home');
           }
         } catch (err: any) {
@@ -677,14 +686,18 @@ const App: React.FC = () => {
     });
 
     return () => unsubscribe();
-  }, [activeView, isDemoSession]);
+  }, [activeView, isDemoSession, preSelectedCourseId, viewingCourse]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const examId = params.get('examId');
+    const courseId = params.get('courseId') || params.get('moduleId');
     if (examId) {
       setPreSelectedExamId(examId);
       setActiveView('exams');
+    } else if (courseId) {
+      setPreSelectedCourseId(courseId);
+      setActiveView('courses');
     }
   }, []);
 
@@ -697,6 +710,25 @@ const App: React.FC = () => {
       }
     }
   }, [preSelectedExamId, exams]);
+
+  useEffect(() => {
+    if (preSelectedCourseId && courses.length > 0) {
+      const targetCourse = courses.find(
+        c => c.id === preSelectedCourseId || c.code.toLowerCase() === preSelectedCourseId.toLowerCase()
+      );
+      if (targetCourse) {
+        setActiveView('courses');
+        setViewingCourse(targetCourse);
+        setPreSelectedCourseId(null);
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('courseId') || url.searchParams.has('moduleId')) {
+          url.searchParams.delete('courseId');
+          url.searchParams.delete('moduleId');
+          window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+        }
+      }
+    }
+  }, [preSelectedCourseId, courses]);
 
   useEffect(() => {
     // Fetch system settings on boot and subscribe to changes
@@ -780,7 +812,7 @@ const App: React.FC = () => {
           setShowProfilePrompt(true);
         }
 
-        handleNavClick(profile.role === 'admin' ? 'admin' : profile.role === 'teacher' || profile.role === 'teaching_assistant' ? 'teacher' : 'home');
+        handleNavClick((preSelectedCourseId || viewingCourse) ? 'courses' : profile.role === 'admin' ? 'admin' : profile.role === 'teacher' || profile.role === 'teaching_assistant' ? 'teacher' : 'home');
         
         const results = await dbService.fetchResults(profile.id);
         if (results) setUserResults(results as any);
@@ -838,13 +870,17 @@ const App: React.FC = () => {
       // STRICT CHECK: Only login if password is 'demo' OR user clicked a demo button (which sets targetEmail/targetPassword)
       // If user manually clicks 'Access Registry' with empty password, don't let them in even if email matches an INITIAL_USER
       if (foundLocalUser && targetEmail !== "" && (isDemoPassword || targetPassword === foundLocalUser.nid)) {
+        if (auth.currentUser) {
+          await auth.signOut().catch(() => {});
+        }
+        setDbError(null);
         setIsDemoSession(true);
         setIsLoggedIn(true);
         setCurrentUser(foundLocalUser);
         if (foundLocalUser.id === 'std-demo' || foundLocalUser.role === 'student') {
           setUserResults(MOCK_EXAM_RESULTS);
         }
-        handleNavClick(foundLocalUser.role === 'admin' ? 'admin' : (foundLocalUser.role === 'teacher' || foundLocalUser.role === 'teaching_assistant') ? 'teacher' : 'profile');
+        handleNavClick((preSelectedCourseId || viewingCourse) ? 'courses' : foundLocalUser.role === 'admin' ? 'admin' : (foundLocalUser.role === 'teacher' || foundLocalUser.role === 'teaching_assistant') ? 'teacher' : 'profile');
         setIsAuthenticating(false);
         return;
       }
@@ -869,11 +905,13 @@ const App: React.FC = () => {
       
       if (authUser) {
         setAuthError(null);
+        setDbError(null);
+        setIsDemoSession(false);
         const profile = await dbService.fetchUserProfile(authUser.id);
         if (profile) {
           setIsLoggedIn(true);
           setCurrentUser(profile as User);
-          handleNavClick(profile.role === 'admin' ? 'admin' : profile.role === 'teacher' ? 'teacher' : 'profile');
+          handleNavClick((preSelectedCourseId || viewingCourse) ? 'courses' : profile.role === 'admin' ? 'admin' : profile.role === 'teacher' ? 'teacher' : 'profile');
           
           const results = await dbService.fetchResults(profile.id);
           if (results) setUserResults(results as any);
@@ -884,10 +922,14 @@ const App: React.FC = () => {
 
       // 3. Fallback to Local Users / Demo Session (Guarantees user access)
       if (foundLocalUser) {
+        if (auth.currentUser) {
+          await auth.signOut().catch(() => {});
+        }
+        setDbError(null);
         setIsDemoSession(true);
         setIsLoggedIn(true);
         setCurrentUser(foundLocalUser);
-        handleNavClick(foundLocalUser.role === 'admin' ? 'admin' : (foundLocalUser.role === 'teacher' || foundLocalUser.role === 'teaching_assistant') ? 'teacher' : 'profile');
+        handleNavClick((preSelectedCourseId || viewingCourse) ? 'courses' : foundLocalUser.role === 'admin' ? 'admin' : (foundLocalUser.role === 'teacher' || foundLocalUser.role === 'teaching_assistant') ? 'teacher' : 'profile');
         setIsAuthenticating(false);
         return;
       }
@@ -896,10 +938,14 @@ const App: React.FC = () => {
       const targetRole = targetEmail.includes('admin') ? 'admin' : (targetEmail.includes('teacher') || targetEmail.includes('teach')) ? 'teacher' : 'student';
       const defaultUser = INITIAL_USERS.find(u => u.role === targetRole) || INITIAL_USERS[0];
       if (defaultUser) {
+        if (auth.currentUser) {
+          await auth.signOut().catch(() => {});
+        }
+        setDbError(null);
         setIsDemoSession(true);
         setIsLoggedIn(true);
         setCurrentUser(defaultUser);
-        handleNavClick(defaultUser.role === 'admin' ? 'admin' : (defaultUser.role === 'teacher' || defaultUser.role === 'teaching_assistant') ? 'teacher' : 'profile');
+        handleNavClick((preSelectedCourseId || viewingCourse) ? 'courses' : defaultUser.role === 'admin' ? 'admin' : (defaultUser.role === 'teacher' || defaultUser.role === 'teaching_assistant') ? 'teacher' : 'profile');
         setIsAuthenticating(false);
         return;
       }
@@ -1161,6 +1207,20 @@ const App: React.FC = () => {
     return { authorized: false };
   };
 
+  useEffect(() => {
+    const protectedViews = ['admin', 'teacher', 'exams', 'assignments', 'studyhall', 'tutor', 'performance', 'leaderboard', 'profile'];
+    if (!isLoggedIn && protectedViews.includes(activeView)) {
+      setActiveView('login');
+    } else if (isLoggedIn && activeView === 'login') {
+      const targetView = (preSelectedCourseId || viewingCourse)
+        ? 'courses'
+        : currentUser?.role === 'admin'
+          ? 'admin'
+          : (currentUser?.role === 'teacher' || currentUser?.role === 'teaching_assistant' ? 'teacher' : 'home');
+      setActiveView(targetView);
+    }
+  }, [isLoggedIn, activeView, currentUser?.role, preSelectedCourseId, viewingCourse]);
+
   const renderContent = () => {
     // System-wide Maintenance Enforcement
     if (systemSettings?.maintenanceMode && currentUser?.role !== 'admin') {
@@ -1197,17 +1257,12 @@ const App: React.FC = () => {
     } else {
       const protectedViews = ['admin', 'teacher', 'exams', 'assignments', 'studyhall', 'tutor', 'performance', 'leaderboard', 'profile'];
       if (protectedViews.includes(activeView)) {
-        setActiveView('login');
         return null;
       }
     }
 
     if (activeView === 'login') {
       if (isLoggedIn) {
-        setTimeout(() => {
-          const targetView = currentUser?.role === 'admin' ? 'admin' : (currentUser?.role === 'teacher' || currentUser?.role === 'teaching_assistant' ? 'teacher' : 'home');
-          if (activeView as string !== targetView) setActiveView(targetView as any);
-        }, 0);
         return <div className="p-24 text-center font-black text-2xl uppercase tracking-widest animate-pulse">Authorizing Identity...</div>;
       }
       return (
@@ -2234,6 +2289,10 @@ const App: React.FC = () => {
             assignments={assignments}
             submissions={submissions}
             onNavClick={handleNavClick}
+            onOpenCourse={(course) => {
+              setViewingCourse(course);
+              setActiveView('courses');
+            }}
             onOpenTutor={(content, title, prompt) => {
               setAiTutorContext({ content, title, prompt });
               setActiveView('tutor');
@@ -2289,7 +2348,7 @@ const App: React.FC = () => {
                           course={course} 
                           onClick={() => setViewingCourse(course)} 
                           language={currentLang}
-                          isEnrolled={currentUser?.completedCourses.includes(course.id)}
+                          isEnrolled={currentUser?.completedCourses?.includes(course.id)}
                         />
                       ))}
                     </div>
@@ -2369,34 +2428,55 @@ const App: React.FC = () => {
       {/* Global Database Error Overlay */}
       {dbError && (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-6 bg-black/80 backdrop-blur-sm animate-fadeIn">
-          <div className="max-w-xl w-full bg-white border-[10px] border-black p-10 rounded-[4rem] shadow-[20px_20px_0px_0px_rgba(239,68,68,1)] space-y-6 text-center">
+          <div className="max-w-xl w-full bg-white text-black border-[10px] border-black p-8 md:p-10 rounded-[4rem] shadow-[20px_20px_0px_0px_rgba(239,68,68,1)] space-y-6 text-center">
             <div className="w-20 h-20 bg-rose-100 border-4 border-black rounded-full flex items-center justify-center text-4xl mx-auto animate-bounce">📡</div>
             <h3 className="text-3xl font-black uppercase italic tracking-tighter leading-none text-rose-600">Sync Failure.</h3>
-            <p className="text-sm font-bold text-gray-600 uppercase italic">
+            <p className="text-sm font-bold text-gray-700 uppercase italic">
               {dbError.includes('reach Cloud Firestore backend') 
                 ? "The Sovereign Registry is currently unreachable. This may be due to restricted network conditions or a temporary service interruption."
                 : dbError}
             </p>
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3">
+              {dbError.includes('ACCESS DENIED') && (
+                <button
+                  onClick={async () => {
+                    setDbError(null);
+                    await handleGoogleLogin();
+                  }}
+                  disabled={isAuthenticating}
+                  className="w-full py-4 bg-blue-600 text-white rounded-[2rem] border-4 border-black font-black uppercase text-sm shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-0.5 transition-all"
+                >
+                  {isAuthenticating ? 'Connecting Google Account...' : 'Sign In with Google (Admin)'}
+                </button>
+              )}
               <button 
                 onClick={async () => {
+                  try {
+                    if (auth.currentUser) {
+                      await auth.currentUser.getIdToken(true);
+                    }
+                    const { reconnectDb } = await import('./firebase');
+                    await reconnectDb();
+                  } catch (e) {
+                    console.warn('Re-sync warning:', e);
+                  }
                   setDbError(null);
-                  const { reconnectDb } = await import('./firebase');
-                  await reconnectDb();
-                  window.location.reload();
                 }}
-                className="w-full py-5 bg-black text-white rounded-[2rem] border-4 border-black font-black uppercase text-sm shadow-[6px_6px_0px_0px_rgba(34,197,94,1)] hover:translate-y-1 transition-all"
+                className="w-full py-4 bg-black text-white rounded-[2rem] border-4 border-black font-black uppercase text-sm shadow-[6px_6px_0px_0px_rgba(34,197,94,1)] hover:translate-y-0.5 transition-all"
               >
                 Force Re-Synchronization
               </button>
               <button 
-                onClick={() => setDbError(null)}
-                className="text-[10px] font-black uppercase text-gray-400 hover:text-black transition-colors"
+                onClick={() => {
+                  setIsDemoSession(true);
+                  setDbError(null);
+                }}
+                className="w-full py-3 bg-gray-100 text-gray-800 rounded-2xl border-2 border-black text-xs font-black uppercase hover:bg-gray-200 transition-colors"
               >
-                Continue in Offline Mode
+                Continue in Offline / Local Mode
               </button>
             </div>
-            <p className="text-[9px] font-black uppercase text-gray-300 pt-4">Registry Protocol 11.10.0 • National Data Security</p>
+            <p className="text-[9px] font-black uppercase text-gray-400 pt-2">Registry Protocol 11.10.0 • National Data Security</p>
           </div>
         </div>
       )}
@@ -2497,7 +2577,7 @@ const App: React.FC = () => {
                          <Play className="w-5 h-5 text-white" />
                        </div>
                      </a>
-                     <a href="https://ais-dev-zyaq3mnjmkd55f6qamhtvh-107893339879.europe-west2.run.app" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-4 flex-1 min-w-[280px] max-w-[320px] px-6 py-4 bg-[#f0faf5] border-4 border-[#009b44]/20 rounded-full transition-all group hover:scale-105 active:scale-95">
+                     <a href={typeof window !== 'undefined' ? window.location.origin : '/'} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-4 flex-1 min-w-[280px] max-w-[320px] px-6 py-4 bg-[#f0faf5] border-4 border-[#009b44]/20 rounded-full transition-all group hover:scale-105 active:scale-95">
                        <div className="w-3 h-3 bg-[#009b44] rounded-full animate-pulse shadow-[0_0_10px_rgba(0,155,68,0.5)]"></div>
                        <span className="text-[#009b44] font-black uppercase text-[10px] md:text-xs tracking-[0.2em] group-hover:underline">Live Cloud Run</span>
                      </a>
@@ -2508,6 +2588,25 @@ const App: React.FC = () => {
           )}
         </div>
       </div>
+
+      {viewingCourse && !activeExam && (
+        <CourseViewer
+          course={viewingCourse}
+          onClose={() => setViewingCourse(null)}
+          currentUser={currentUser}
+          onUserUpdate={(updatedUser) => {
+            setCurrentUser(updatedUser);
+            setUsers(prev => prev.map(u => u.id === updatedUser.id ? updatedUser : u));
+            dbService.syncUser(updatedUser).catch(err => console.warn('Failed to sync user update:', err));
+          }}
+          language={currentLang}
+          onOpenTutor={(content, title, prompt) => {
+            setViewingCourse(null);
+            setAiTutorContext({ content, title, prompt });
+            setActiveView('tutor');
+          }}
+        />
+      )}
     </div>
   );
 };

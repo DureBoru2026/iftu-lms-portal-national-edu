@@ -34,48 +34,49 @@ const PublicNewsFeed: React.FC<PublicNewsFeedProps> = ({ onLogin }) => {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
 
-  // Attempt to find any uploaded audio artifacts if possible, or use a default path
+  const [videoFailed, setVideoFailed] = useState(false);
+
   useEffect(() => {
-    // Path to the tutorial audio
-    setAudioUrl('https://ais-dev-zyaq3mnjmkd55f6qamhtvh-107893339879.europe-west2.run.app/assets/audio/system_introduction.mp3');
+    setAudioUrl(null);
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
   }, []);
 
   const toggleAudio = () => {
-    if (!audioRef.current && audioUrl) {
-      audioRef.current = new Audio(audioUrl);
-      audioRef.current.onended = () => setIsPlaying(false);
-      
-      // Error handling for missing audio file
-      audioRef.current.onerror = () => {
-        console.warn("Audio asset missing, falling back to Speech Synthesis");
-        const utterance = new SpeechSynthesisUtterance("Welcome to IFTU National Digital Sovereign Education Center. This system provides secondary and TVET education modules. You can access courses, exams, and bulletins from the portal.");
-        utterance.lang = 'en-US';
-        utterance.onstart = () => setIsPlaying(true);
-        utterance.onend = () => setIsPlaying(false);
-        window.speechSynthesis.speak(utterance);
-      };
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+
+    if (isPlaying) {
+      window.speechSynthesis.cancel();
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+      setIsPlaying(false);
+      return;
     }
 
-    if (audioRef.current) {
-      if (isPlaying) {
-        if (window.speechSynthesis.speaking) {
-          window.speechSynthesis.cancel();
-          setIsPlaying(false);
-        } else {
-          audioRef.current.pause();
-          setIsPlaying(false);
-        }
-      } else {
-        audioRef.current.play().catch(e => {
-          console.error("Audio Playback Error, using Speech Synthesis:", e);
-          const utterance = new SpeechSynthesisUtterance("Welcome to IFTU LMS. Please sign in to access your courses and exams.");
-          utterance.lang = 'en-US';
-          utterance.onend = () => setIsPlaying(false);
-          window.speechSynthesis.speak(utterance);
-          setIsPlaying(true);
-        });
-        setIsPlaying(true);
+    if (audioUrl) {
+      if (!audioRef.current) {
+        audioRef.current = new Audio(audioUrl);
+        audioRef.current.onended = () => setIsPlaying(false);
       }
+      audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {
+        const utterance = new SpeechSynthesisUtterance("Welcome to IFTU National Digital Sovereign Education Center. This system provides secondary and TVET education modules. You can access courses, exams, and bulletins from the portal.");
+        utterance.lang = 'en-US';
+        utterance.onend = () => setIsPlaying(false);
+        window.speechSynthesis.speak(utterance);
+        setIsPlaying(true);
+      });
+    } else {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance("Welcome to IFTU National Digital Sovereign Education Center. This system provides secondary and TVET education modules. You can access courses, exams, and bulletins from the portal.");
+      utterance.lang = 'en-US';
+      utterance.onend = () => setIsPlaying(false);
+      utterance.onerror = () => setIsPlaying(false);
+      window.speechSynthesis.speak(utterance);
+      setIsPlaying(true);
     }
   };
 
@@ -106,12 +107,13 @@ const PublicNewsFeed: React.FC<PublicNewsFeedProps> = ({ onLogin }) => {
           className="relative group bg-black border-[10px] border-black rounded-[4rem] overflow-hidden shadow-[30px_30px_0px_0px_rgba(59,130,246,0.3)]"
         >
           <div className="aspect-video w-full bg-slate-900 relative">
-            {featuredTutorial.video ? (
+            {featuredTutorial.video && !videoFailed && !featuredTutorial.video.startsWith('/assets/news/') ? (
               <video 
                 src={featuredTutorial.video}
                 className="w-full h-full object-contain"
                 poster={featuredTutorial.image}
                 controls
+                onError={() => setVideoFailed(true)}
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center relative overflow-hidden">
@@ -127,7 +129,10 @@ const PublicNewsFeed: React.FC<PublicNewsFeedProps> = ({ onLogin }) => {
                   <h3 className="text-4xl md:text-5xl font-black text-white uppercase italic tracking-tighter leading-none">
                     IFTU LMS: Akkaataa itti fayyadama <br/>(Video Guide)
                   </h3>
-                  <button className="bg-green-600 text-white px-12 py-5 rounded-[2rem] border-8 border-black font-black uppercase text-xl shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:translate-y-2 hover:shadow-none transition-all flex items-center gap-4">
+                  <button
+                    onClick={onLogin}
+                    className="bg-green-600 text-white px-12 py-5 rounded-[2rem] border-8 border-black font-black uppercase text-xl shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:translate-y-2 hover:shadow-none transition-all flex items-center gap-4"
+                  >
                     <Play fill="currentColor" /> Watch Now
                   </button>
                 </div>
@@ -205,13 +210,13 @@ const PublicNewsFeed: React.FC<PublicNewsFeedProps> = ({ onLogin }) => {
                     >
                       {isPlaying ? <Pause size={32} fill="currentColor" /> : <Play size={32} fill="currentColor" className="ml-1" />}
                     </button>
-                    <a 
-                      href={audioUrl || '#'} 
-                      download="IFTU_LMS_Tutorial.mp3"
+                    <button
+                      onClick={toggleAudio}
+                      title="Listen to Voice Guide"
                       className="w-20 h-20 bg-green-600 text-white border-4 border-black rounded-3xl flex items-center justify-center hover:bg-green-500 transition-all hover:translate-y-1 shadow-[4px_4px_0px_0px_rgba(255,255,255,0.1)]"
                     >
                       <Volume2 size={32} />
-                    </a>
+                    </button>
                   </div>
                </div>
                

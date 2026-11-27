@@ -8,10 +8,12 @@ service cloud.firestore {
     match /{document=**} {
       allow read, write: if isSignedIn() && (
         request.auth.uid == "YUyWZcr6BaT7aLsDSuaRgfdF6xd2" || 
-        request.auth.token.get('email', '').lower() == "jemalfano030@gmail.com" ||
-        request.auth.token.get('email', '').lower() == "jemalfan030@gmail.com" ||
-        request.auth.token.get('email', '').lower() == "admin@iftu.edu.et" ||
-        request.auth.token.get('email', '').lower() == "admin@iftu-lms.com"
+        ('email' in request.auth.token && request.auth.token.email is string && (
+          request.auth.token.email.lower() == "jemalfano030@gmail.com" ||
+          request.auth.token.email.lower() == "jemalfan030@gmail.com" ||
+          request.auth.token.email.lower() == "admin@iftu.edu.et" ||
+          request.auth.token.email.lower() == "admin@iftu-lms.com"
+        ))
       );
     }
 
@@ -33,10 +35,12 @@ service cloud.firestore {
     function isHardcodedAdmin() {
       return isSignedIn() && (
         request.auth.uid == "YUyWZcr6BaT7aLsDSuaRgfdF6xd2" ||
-        (request.auth.token.get('email', '').lower() == "jemalfano030@gmail.com") ||
-        (request.auth.token.get('email', '').lower() == "jemalfan030@gmail.com") ||
-        (request.auth.token.get('email', '').lower() == "admin@iftu.edu.et") ||
-        (request.auth.token.get('email', '').lower() == "admin@iftu-lms.com")
+        ('email' in request.auth.token && request.auth.token.email is string && (
+          request.auth.token.email.lower() == "jemalfano030@gmail.com" ||
+          request.auth.token.email.lower() == "jemalfan030@gmail.com" ||
+          request.auth.token.email.lower() == "admin@iftu.edu.et" ||
+          request.auth.token.email.lower() == "admin@iftu-lms.com"
+        ))
       );
     }
     
@@ -61,8 +65,8 @@ service cloud.firestore {
              data.id is string && data.id.size() <= 128 &&
              data.email is string && data.email.size() <= 200 &&
              data.name is string && data.name.size() <= 200 &&
-             data.role in ['student', 'teacher', 'admin', 'registrar', 'teaching_assistant', 'content_creator'] &&
-             (!('sovereignIndex' in data) || data.sovereignIndex is string) &&
+             data.role in ['student', 'teacher', 'admin', 'registrar', 'teaching_assistant', 'content_creator', 'guest_user'] &&
+             (!('sovereignIndex' in data) || data.sovereignIndex is number || data.sovereignIndex is string) &&
              (!('gender' in data) || data.gender is string);
     }
 
@@ -72,8 +76,9 @@ service cloud.firestore {
     }
 
     function isValidExam(data) {
-      return data.keys().hasAll(['id', 'title', 'courseId']) &&
-             data.id is string && data.title is string && data.courseId is string;
+      return data.keys().hasAll(['id', 'title']) &&
+             data.id is string && data.title is string &&
+             (('courseId' in data && data.courseId is string) || ('courseCode' in data && data.courseCode is string));
     }
 
     function isValidSystemSettings(data) {
@@ -191,6 +196,12 @@ service cloud.firestore {
 
     match /system_health/{docId} {
       allow read, write: if isSignedIn();
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isSignedIn() && (isAdmin() || isTeacher());
+      allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
     }
 
     match /question_bank/{questionId} {

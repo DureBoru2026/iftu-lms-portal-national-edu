@@ -8,7 +8,7 @@ import {
   Database, Settings, ShieldCheck, Sparkles,
   Zap, Award, Target, Activity, Terminal, ArrowRight,
   Play, Plus, Search, FilePlus, ExternalLink, FileDown,
-  Copy, Check, QrCode, Key, MessageSquare, Send, FileSpreadsheet, Download, Smartphone, LogOut, Upload
+  Copy, Check, QrCode, Key, MessageSquare, Send, FileSpreadsheet, Download, Smartphone, LogOut, Upload, AlertCircle, Wand2
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { jsPDF } from 'jspdf';
@@ -441,7 +441,16 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isSovereignEnrollment, setIsSovereignEnrollment] = useState(false);
   const [createdCredentials, setCreatedCredentials] = useState<{email: string; pass: string; name: string} | null>(null);
   const [isQRModalOpen, setIsQRModalOpen] = useState(false);
-  const [qrContent, setQrContent] = useState({ title: '', url: '' });
+  const [qrContent, setQrContent] = useState<{
+    type: 'course' | 'exam';
+    title: string;
+    subtitle?: string;
+    code?: string;
+    url: string;
+  }>({ type: 'exam', title: '', url: '' });
+  const [qrLinkCopied, setQrLinkCopied] = useState(false);
+  const qrCanvasRef = useRef<HTMLDivElement>(null);
+  const studentQrCanvasRef = useRef<HTMLDivElement>(null);
   const [smsPhone, setSmsPhone] = useState('');
   const [smsText, setSmsText] = useState('');
 
@@ -1552,7 +1561,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     title: '', code: '', grade: Grade.G12, stream: Stream.NATURAL_SCIENCE,
     level: EducationLevel.SECONDARY, thumbnail: '', description: '',
     syllabus: '', learningObjectives: [], materials: [],
-    lessons: [], instructor: '', subject: '', prerequisites: []
+    lessons: [], instructor: '', subject: '', prerequisites: [],
+    enrolledStudents: 0, points: 100
   };
 
   // Fix: Added missing initial news form
@@ -1564,6 +1574,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   
   // Fix: Added missing state for course and news forms
   const [courseForm, setCourseForm] = useState<Partial<Course>>(initialCourseForm);
+  const [courseErrors, setCourseErrors] = useState<Record<string, string>>({});
   const [newsForm, setNewsForm] = useState<Partial<News>>(initialNewsForm);
 
   useEffect(() => {
@@ -1949,26 +1960,164 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   // CURRICULUM CRUD LOGIC
-  const handleCommitCourse = () => {
-    if (!courseForm.title || !courseForm.code) {
-      showNotification("Validation Error: Title and Code are mandatory for courses.", 'error');
+  const generateCourseCode = () => {
+    const source = (courseForm.subject || courseForm.title || 'CRS').trim();
+    const words = source
+      .replace(/[^a-zA-Z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+    const prefix = words.length > 1
+      ? words.slice(0, 2).map(w => w.slice(0, 2)).join('').toUpperCase()
+      : (words[0] || 'CRS').slice(0, 4).toUpperCase();
+    const gradeTag = String(courseForm.grade || '100')
+      .replace('Grade ', 'G')
+      .replace('TVET Level ', 'T')
+      .replace(/\s+/g, '');
+
+    let candidate = `${prefix}-${gradeTag}-101`;
+    let num = 101;
+    while (
+      courses.some(
+        c => c.id !== editingCourse?.id && c.code?.trim().toUpperCase() === candidate
+      )
+    ) {
+      num += 1;
+      candidate = `${prefix}-${gradeTag}-${num}`;
+    }
+
+    setCourseForm(prev => ({ ...prev, code: candidate }));
+    setCourseErrors(prev => {
+      const next = { ...prev };
+      delete next.code;
+      return next;
+    });
+  };
+
+  const validateCourseStep = (step: number): boolean => {
+    const errs: Record<string, string> = {};
+
+    if (step === 1) {
+      const title = (courseForm.title || '').trim();
+      const code = (courseForm.code || '').trim().toUpperCase();
+      const description = (courseForm.description || '').trim();
+
+      if (title.length < 3) {
+        errs.title = 'Module title must be at least 3 characters.';
+      }
+      if (!code || code.length < 2) {
+        errs.code = 'Course code is required (e.g. MATH-401).';
+      } else if (!/^[A-Z0-9][A-Z0-9\-_]{1,23}$/.test(code)) {
+        errs.code = 'Use letters, numbers, hyphens, or underscores only (2–24 chars).';
+      } else if (
+        courses.some(
+          c => c.id !== editingCourse?.id && c.code?.trim().toUpperCase() === code
+        )
+      ) {
+        errs.code = `Code "${code}" already exists in the course registry.`;
+      }
+      if (description.length < 10) {
+        errs.description = 'Provide a clear description (at least 10 characters).';
+      }
+    }
+
+    if (step === 2) {
+      if (!courseForm.grade) {
+        errs.grade = 'Select a target grade or level.';
+      }
+      if (!courseForm.subject || !courseForm.subject.trim()) {
+        errs.subject = 'Select a domain subject.';
+      }
+      if (!courseForm.instructor || !courseForm.instructor.trim()) {
+        errs.instructor = 'Assign an instructor or enter an instructor name.';
+      }
+    }
+
+    setCourseErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      showNotification(Object.values(errs)[0], 'error');
+      return false;
+    }
+    return true;
+  };
+
+  const closeCourseModal = () => {
+    setIsAddingCourse(false);
+    setEditingCourse(null);
+    setCourseForm(initialCourseForm);
+    setCourseErrors({});
+    setCourseWizardStep(1);
+    setEditingLessonIndex(null);
+    setCurrentLesson({ title: '', duration: '15 mins', content: '', contentType: 'video', videoUrl: '', pdfUrl: '', fileUrl: '', fileName: '' });
+    setNewObjective('');
+    setNewMaterial({ title: '', type: 'document', url: '' });
+    setVideoFile(null);
+  };
+
+  const handleNextCourseStep = () => {
+    if (validateCourseStep(courseWizardStep)) {
+      setCourseWizardStep(prev => Math.min(5, prev + 1));
+    }
+  };
+
+  const handleStepJump = (targetStep: number) => {
+    if (targetStep <= courseWizardStep) {
+      setCourseErrors({});
+      setCourseWizardStep(targetStep);
       return;
     }
+    for (let s = courseWizardStep; s < targetStep; s += 1) {
+      if (!validateCourseStep(s)) return;
+    }
+    setCourseWizardStep(targetStep);
+  };
+
+  const handleCommitCourse = () => {
+    if (!validateCourseStep(1)) {
+      setCourseWizardStep(1);
+      return;
+    }
+    if (!validateCourseStep(2)) {
+      setCourseWizardStep(2);
+      return;
+    }
+
+    const normalizedGrade = (courseForm.grade || Grade.G12) as Grade;
+    const isTvetGrade = normalizedGrade.startsWith('TVET');
+    const normalizedEnrolled = Math.max(0, Number(courseForm.enrolledStudents || 0));
 
     const courseData: Course = {
       ...(courseForm as Course),
       id: editingCourse?.id || `crs-${Date.now()}`,
-      lessons: courseForm.lessons || []
+      title: (courseForm.title || '').trim(),
+      code: (courseForm.code || '').trim().toUpperCase(),
+      description: (courseForm.description || '').trim(),
+      grade: normalizedGrade,
+      stream: (courseForm.stream || Stream.GENERAL) as Stream,
+      level: courseForm.level || (isTvetGrade ? EducationLevel.TVET : EducationLevel.SECONDARY),
+      subject: (courseForm.subject || 'General').trim(),
+      instructor: (courseForm.instructor || 'Faculty Instructor').trim(),
+      thumbnail: (courseForm.thumbnail || '').trim(),
+      syllabus: (courseForm.syllabus || '').trim(),
+      learningObjectives: courseForm.learningObjectives || [],
+      materials: courseForm.materials || [],
+      prerequisites: courseForm.prerequisites || [],
+      lessons: courseForm.lessons || [],
+      enrolledStudents: normalizedEnrolled,
+      enrolledCount: normalizedEnrolled,
+      points: Math.max(0, Number(courseForm.points ?? 100)),
+      rating: courseForm.rating ?? 4.8,
     };
 
     if (editingCourse?.id) {
       onUpdateCourse(courseData);
       setCourses(prev => prev.map(c => c.id === courseData.id ? courseData : c));
       logActivity('Course Update', `Updated module: ${courseData.title}`, 'academic');
+      showNotification(`Course "${courseData.title}" updated successfully.`, 'success');
     } else {
       onAddCourse(courseData);
       setCourses(prev => [...prev, courseData]);
       logActivity('Course Deployment', `Deployed new module: ${courseData.title}`, 'academic');
+      showNotification(`Course "${courseData.title}" deployed to registry.`, 'success');
 
       // Notify relevant students about new course deployment
       dbService.notifyRelevantStudents({
@@ -1980,12 +2129,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }, courseData.grade, courseData.stream);
     }
     
-    setIsAddingCourse(false);
-    setEditingCourse(null);
-    setCourseForm(initialCourseForm);
-    setCourseWizardStep(1);
-    setEditingLessonIndex(null);
-    setCurrentLesson({ title: '', content: '', contentType: 'video', videoUrl: '', pdfUrl: '', fileUrl: '', fileName: '' });
+    closeCourseModal();
   };
 
   const addLesson = async () => {
@@ -2027,7 +2171,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
 
     setCourseForm({ ...courseForm, lessons: updatedLessons });
-    setCurrentLesson({ title: '', content: '', contentType: 'video', videoUrl: '', pdfUrl: '', fileUrl: '', fileName: '' });
+    setCurrentLesson({ title: '', duration: '15 mins', content: '', contentType: 'video', videoUrl: '', pdfUrl: '', fileUrl: '', fileName: '' });
+    if (editingLessonIndex !== null) {
+      showNotification(`Lesson "${newLesson.title}" updated.`, 'success');
+    } else {
+      showNotification(`Lesson "${newLesson.title}" added to curriculum.`, 'success');
+    }
     setEditingLessonIndex(null);
   };
 
@@ -4505,51 +4654,127 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* Mobile Access QR Modal */}
+      {/* Mobile & Module Access QR Modal */}
       {isQRModalOpen && (
-        <div className="fixed inset-0 z-[9000] bg-black/98 backdrop-blur-3xl flex items-center justify-center p-4 md:p-8 animate-fadeIn">
-          <div className="bg-white w-full max-w-xl rounded-[4rem] border-[12px] border-black p-12 text-center space-y-10 shadow-[40px_40px_0px_0px_rgba(249,115,22,1)] relative">
+        <div className="fixed inset-0 z-[9000] bg-black/95 backdrop-blur-3xl flex items-center justify-center p-4 md:p-8 animate-fadeIn overflow-y-auto">
+          <div className="bg-white w-full max-w-xl rounded-[4rem] border-[12px] border-black p-8 md:p-12 text-center space-y-8 shadow-[40px_40px_0px_0px_rgba(249,115,22,1)] relative my-auto">
             <button 
               onClick={() => setIsQRModalOpen(false)}
               className="absolute top-8 right-8 text-4xl font-black hover:text-orange-600 transition-colors"
             >✕</button>
             
-            <div className="space-y-4">
-              <h3 className="text-4xl font-black uppercase italic leading-none tracking-tighter">Mobile Registry Sync</h3>
-              <p className="text-xs font-black uppercase text-orange-600 tracking-[0.2em]">{qrContent.title}</p>
+            <div className="space-y-3">
+              <span className={`inline-block px-4 py-1 rounded-full border-2 border-black text-[10px] font-black uppercase tracking-widest ${qrContent.type === 'course' ? 'bg-blue-100 text-blue-800' : 'bg-orange-100 text-orange-800'}`}>
+                {qrContent.type === 'course' ? 'Module Access QR Pass' : 'Mobile Exam Sync'}
+              </span>
+              <h3 className="text-3xl md:text-4xl font-black uppercase italic leading-none tracking-tighter">
+                {qrContent.type === 'course' ? 'Module Access QR' : 'Mobile Registry Sync'}
+              </h3>
+              <p className="text-xs font-black uppercase text-orange-600 tracking-[0.15em]">{qrContent.title}</p>
+              {(qrContent.code || qrContent.subtitle) && (
+                <p className="text-[11px] font-bold uppercase text-gray-500">
+                  {[qrContent.code, qrContent.subtitle].filter(Boolean).join(' • ')}
+                </p>
+              )}
             </div>
 
-            <div className="bg-white border-8 border-black p-8 rounded-[3rem] mx-auto w-fit shadow-[15px_15px_0px_0px_rgba(0,0,0,1)]">
-              <img 
-                src={`https://chart.googleapis.com/chart?cht=qr&chl=${encodeURIComponent(qrContent.url)}&chs=300x300&chld=L|0`}
-                alt="Exam Registry QR"
-                className="w-64 h-64 mx-auto"
-                referrerPolicy="no-referrer"
+            <div ref={qrCanvasRef} className="bg-white border-8 border-black p-6 rounded-[3rem] mx-auto w-fit shadow-[15px_15px_0px_0px_rgba(0,0,0,1)]">
+              <QRCodeCanvas
+                value={qrContent.url || window.location.origin}
+                size={256}
+                level="H"
+                includeMargin={true}
               />
             </div>
 
-            <div className="bg-orange-50 p-10 rounded-[2.5rem] border-4 border-orange-200 space-y-6">
-              <p className="font-black text-sm uppercase italic border-b-2 border-orange-200 pb-2 text-orange-900">Sovereign Deployment Instructions:</p>
-              <div className="text-left space-y-4">
-                <p className="text-xs font-bold flex items-start gap-4 text-orange-850">
-                  <span className="w-6 h-6 bg-orange-600 text-white rounded-full flex items-center justify-center shrink-0 font-black">1</span>
-                  <span>Bani appii <b>ExamLock</b> (Android) bilbila keessanii irratti.</span>
-                </p>
-                <p className="text-xs font-bold flex items-start gap-4 text-orange-850">
-                  <span className="w-6 h-6 bg-orange-600 text-white rounded-full flex items-center justify-center shrink-0 font-black">2</span>
-                  <span>Cuqaasi <b>"Scan QR"</b>.</span>
-                </p>
-                <p className="text-xs font-bold flex items-start gap-4 text-orange-850">
-                  <span className="w-6 h-6 bg-orange-600 text-white rounded-full flex items-center justify-center shrink-0 font-black">3</span>
-                  <span>QR Code armaan olii kana scan godhi qorumsa kee eegaluuf.</span>
-                </p>
-              </div>
+            <div className="bg-gray-50 p-4 rounded-2xl border-4 border-black flex items-center gap-3">
+              <input
+                type="text"
+                readOnly
+                value={qrContent.url}
+                className="flex-1 bg-transparent font-mono text-xs font-bold text-gray-700 outline-none truncate"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(qrContent.url).then(() => {
+                    setQrLinkCopied(true);
+                    showNotification('Direct QR link copied to clipboard.', 'success');
+                    setTimeout(() => setQrLinkCopied(false), 2500);
+                  }).catch(() => {
+                    showNotification('Unable to copy link automatically.', 'error');
+                  });
+                }}
+                className="px-4 py-2 bg-black text-white rounded-xl font-black uppercase text-[10px] flex items-center gap-1.5 hover:bg-blue-600 transition-colors shrink-0"
+              >
+                {qrLinkCopied ? <Check size={13} /> : <Copy size={13} />}
+                {qrLinkCopied ? 'Copied!' : 'Copy Link'}
+              </button>
             </div>
 
-            <button 
-              onClick={() => setIsQRModalOpen(false)}
-              className="w-full py-6 bg-black text-white rounded-2xl font-black uppercase text-xl shadow-[8px_8px_0px_0px_rgba(249,115,22,1)] hover:translate-y-1 transition-all"
-            >Dismiss Manifest</button>
+            <div className="bg-orange-50 p-6 md:p-8 rounded-[2.5rem] border-4 border-orange-200 space-y-4">
+              <p className="font-black text-sm uppercase italic border-b-2 border-orange-200 pb-2 text-orange-900">
+                {qrContent.type === 'course' ? 'Student Classroom Access Instructions:' : 'Sovereign Deployment Instructions:'}
+              </p>
+              {qrContent.type === 'course' ? (
+                <div className="text-left space-y-3">
+                  <p className="text-xs font-bold flex items-start gap-3 text-orange-900">
+                    <span className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center shrink-0 font-black">1</span>
+                    <span>Display or print this unique module QR code on classroom slides or handouts.</span>
+                  </p>
+                  <p className="text-xs font-bold flex items-start gap-3 text-orange-900">
+                    <span className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center shrink-0 font-black">2</span>
+                    <span>Students scan with their phone camera or the in-app QR Scanner in their Profile.</span>
+                  </p>
+                  <p className="text-xs font-bold flex items-start gap-3 text-orange-900">
+                    <span className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center shrink-0 font-black">3</span>
+                    <span>Scanning opens <b>{qrContent.title}</b> directly in the Course Viewer.</span>
+                  </p>
+                </div>
+              ) : (
+                <div className="text-left space-y-3">
+                  <p className="text-xs font-bold flex items-start gap-3 text-orange-900">
+                    <span className="w-6 h-6 bg-orange-600 text-white rounded-full flex items-center justify-center shrink-0 font-black">1</span>
+                    <span>Bani appii <b>ExamLock</b> (Android) bilbila keessanii irratti.</span>
+                  </p>
+                  <p className="text-xs font-bold flex items-start gap-3 text-orange-900">
+                    <span className="w-6 h-6 bg-orange-600 text-white rounded-full flex items-center justify-center shrink-0 font-black">2</span>
+                    <span>Cuqaasi <b>"Scan QR"</b>.</span>
+                  </p>
+                  <p className="text-xs font-bold flex items-start gap-3 text-orange-900">
+                    <span className="w-6 h-6 bg-orange-600 text-white rounded-full flex items-center justify-center shrink-0 font-black">3</span>
+                    <span>QR Code armaan olii kana scan godhi qorumsa kee eegaluuf.</span>
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-4">
+              <button
+                type="button"
+                onClick={() => {
+                  const canvas = qrCanvasRef.current?.querySelector('canvas');
+                  if (canvas) {
+                    const pngUrl = canvas.toDataURL('image/png');
+                    const link = document.createElement('a');
+                    const slug = (qrContent.code || qrContent.title || 'IFTU').replace(/[^a-zA-Z0-9_-]/g, '_');
+                    link.download = `${qrContent.type === 'course' ? 'MODULE_QR' : 'EXAM_QR'}_${slug}.png`;
+                    link.href = pngUrl;
+                    link.click();
+                    showNotification('QR Code PNG downloaded.', 'success');
+                  }
+                }}
+                className="flex-1 py-4 bg-blue-600 text-white rounded-2xl border-4 border-black font-black uppercase text-sm shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-0.5 transition-all flex items-center justify-center gap-2"
+              >
+                <Download size={18} /> Download QR PNG
+              </button>
+              <button 
+                onClick={() => setIsQRModalOpen(false)}
+                className="flex-1 py-4 bg-black text-white rounded-2xl border-4 border-black font-black uppercase text-sm shadow-[6px_6px_0px_0px_rgba(249,115,22,1)] hover:translate-y-0.5 transition-all"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -4568,7 +4793,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <p className="text-xs font-black uppercase text-blue-600 tracking-[0.2em]">{selectedStudentForQR.name}</p>
             </div>
 
-            <div className="bg-white border-8 border-black p-8 rounded-[3rem] mx-auto w-fit shadow-[15px_15px_0px_0px_rgba(0,0,0,1)]">
+            <div ref={studentQrCanvasRef} className="bg-white border-8 border-black p-8 rounded-[3rem] mx-auto w-fit shadow-[15px_15px_0px_0px_rgba(0,0,0,1)]">
               <QRCodeCanvas 
                 value={JSON.stringify({
                   id: selectedStudentForQR.id,
@@ -4600,7 +4825,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button 
               onClick={() => {
-                const canvas = document.querySelector('canvas');
+                const canvas = studentQrCanvasRef.current?.querySelector('canvas');
                 if (canvas) {
                   const url = canvas.toDataURL("image/png");
                   const link = document.createElement('a');
@@ -4624,60 +4849,234 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
            <div className="bg-white w-full max-w-6xl h-full md:h-auto md:max-h-[90vh] md:rounded-[5rem] border-x-[8px] border-t-[8px] md:border-[12px] border-black flex flex-col shadow-none md:shadow-[50px_50px_0px_0px_rgba(0,208,90,1)] relative overflow-hidden">
               <div className="absolute top-0 left-0 w-full h-6 ethiopian-gradient shrink-0"></div>
               
-              <div className="p-4 md:p-16 border-b-8 border-black flex justify-between items-center md:items-end shrink-0 relative">
-                <h3 className="text-xl md:text-6xl font-black uppercase italic text-green-900 tracking-tighter leading-none">Course Architect.</h3>
-                <button onClick={() => { setIsAddingCourse(false); setCourseWizardStep(1); }} className="absolute top-4 right-4 md:top-8 md:right-8 w-10 h-10 md:w-12 md:h-12 bg-rose-50 border-4 border-black rounded-xl flex items-center justify-center text-xl font-black hover:bg-rose-100 transition-colors z-20">✕</button>
-                <div className="text-right hidden md:block">
+              <div className="p-4 md:p-12 border-b-8 border-black flex justify-between items-center md:items-end shrink-0 relative">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-green-700 mb-1">
+                    {editingCourse ? 'Editing Existing Module' : 'Create Curriculum Module'}
+                  </p>
+                  <h3 className="text-xl md:text-5xl font-black uppercase italic text-green-900 tracking-tighter leading-none">Course Architect.</h3>
+                </div>
+                <button type="button" onClick={closeCourseModal} aria-label="Close Course Architect" className="absolute top-4 right-4 md:top-8 md:right-8 w-10 h-10 md:w-12 md:h-12 bg-rose-50 border-4 border-black rounded-xl flex items-center justify-center text-xl font-black hover:bg-rose-100 transition-colors z-20">✕</button>
+                <div className="text-right hidden md:block pr-16">
                    <p className="text-[10px] font-black uppercase text-gray-400">Registry Trace</p>
-                   <p className="text-2xl font-black italic">{courseForm.id || 'NEW_COURSE'}</p>
+                   <p className="text-xl font-black font-mono">{courseForm.code?.trim() ? courseForm.code.toUpperCase() : (courseForm.id || 'NEW_COURSE')}</p>
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-4 md:p-20 custom-scrollbar pb-40 md:pb-10">
+              <div className="flex-1 overflow-y-auto p-4 md:p-14 custom-scrollbar pb-40 md:pb-10">
 
               {/* Wizard Progress Indicator */}
-              <div className="flex justify-between items-center mb-8 relative">
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-2 bg-gray-200 rounded-full z-0"></div>
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 h-2 bg-green-600 rounded-full z-0 transition-all duration-300" style={{ width: `${((courseWizardStep - 1) / 4) * 100}%` }}></div>
-                
-                {[1, 2, 3, 4, 5].map(step => (
-                  <div key={step} className={`relative z-10 w-12 h-12 rounded-full border-4 flex items-center justify-center font-black text-lg transition-colors ${courseWizardStep >= step ? 'bg-green-600 border-black text-white' : 'bg-white border-gray-300 text-gray-400'}`}>
-                    {step}
+              <div className="mb-10">
+                <div className="flex justify-between items-start relative">
+                  <div className="absolute left-6 right-6 top-6 -translate-y-1/2 h-2 bg-gray-200 rounded-full z-0 overflow-hidden">
+                    <div
+                      className="h-full bg-green-600 rounded-full transition-all duration-300"
+                      style={{ width: `${((courseWizardStep - 1) / 4) * 100}%` }}
+                    />
                   </div>
-                ))}
+                  
+                  {[
+                    { step: 1, label: 'Details' },
+                    { step: 2, label: 'Allocation' },
+                    { step: 3, label: 'Metadata' },
+                    { step: 4, label: 'Lessons' },
+                    { step: 5, label: 'Syllabus' },
+                  ].map(({ step, label }) => (
+                    <button
+                      type="button"
+                      key={step}
+                      onClick={() => handleStepJump(step)}
+                      className="relative z-10 flex flex-col items-center gap-2 group focus:outline-none"
+                    >
+                      <span className={`w-12 h-12 rounded-full border-4 flex items-center justify-center font-black text-lg transition-colors ${
+                        courseWizardStep === step
+                          ? 'bg-black border-black text-white shadow-[4px_4px_0px_0px_rgba(22,163,74,1)]'
+                          : courseWizardStep > step
+                            ? 'bg-green-600 border-black text-white'
+                            : 'bg-white border-gray-300 text-gray-400 group-hover:border-black group-hover:text-black'
+                      }`}>
+                        {courseWizardStep > step ? <Check size={18} strokeWidth={3} /> : step}
+                      </span>
+                      <span className={`text-[10px] font-black uppercase tracking-wider hidden sm:block ${
+                        courseWizardStep === step ? 'text-black' : courseWizardStep > step ? 'text-green-700' : 'text-gray-400'
+                      }`}>
+                        {label}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {courseWizardStep === 1 && (
                 <div className="space-y-8 animate-fadeIn">
-                  <h4 className="text-3xl font-black uppercase italic border-l-8 border-green-600 pl-4">Step 1: Module Details</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                    <div className="space-y-4">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Title</label>
-                      <input className="w-full p-6 border-4 border-black rounded-2xl font-black text-lg outline-none focus:bg-green-50" value={courseForm.title || ''} onChange={e => setCourseForm({...courseForm, title: e.target.value})} placeholder="e.g. Advanced Calculus" />
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-slate-200 pb-4">
+                    <div>
+                      <h4 className="text-2xl md:text-3xl font-black uppercase italic text-slate-900">Step 1: Module Details</h4>
+                      <p className="text-xs font-medium text-slate-500 mt-1">Define the module identity, unique curriculum code, education level, and overview.</p>
                     </div>
-                    <div className="space-y-4">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Code</label>
-                      <input className="w-full p-6 border-4 border-black rounded-2xl font-black text-lg outline-none focus:bg-green-50" value={courseForm.code || ''} onChange={e => setCourseForm({...courseForm, code: e.target.value})} placeholder="e.g. MATH-401" />
+                    <span className="text-xs font-bold text-slate-500 whitespace-nowrap">* Required fields</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+                    <div className="space-y-2.5">
+                      <label htmlFor="course-title-input" className="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                        Title <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="course-title-input"
+                        type="text"
+                        className={`w-full p-5 border-4 rounded-2xl font-bold text-lg outline-none transition-colors ${
+                          courseErrors.title
+                            ? 'border-rose-600 bg-rose-50/40 focus:bg-white'
+                            : 'border-black focus:bg-green-50'
+                        }`}
+                        value={courseForm.title || ''}
+                        onChange={e => {
+                          setCourseForm({ ...courseForm, title: e.target.value });
+                          if (courseErrors.title) setCourseErrors(prev => ({ ...prev, title: '' }));
+                        }}
+                        placeholder="e.g. Advanced Calculus"
+                      />
+                      {courseErrors.title && (
+                        <p role="alert" className="text-xs font-bold text-rose-700 flex items-center gap-1.5">
+                          <AlertCircle size={14} className="shrink-0" />
+                          <span>{courseErrors.title}</span>
+                        </p>
+                      )}
                     </div>
-                    <div className="space-y-4 md:col-span-2">
-                       {/* Subject moved to Allocation step for context */}
+
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="course-code-input" className="text-xs font-black uppercase tracking-wider text-slate-700">
+                          Code <span className="text-rose-600">*</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={generateCourseCode}
+                          className="inline-flex items-center gap-1.5 text-xs font-black text-green-700 hover:text-green-900 underline underline-offset-2"
+                        >
+                          <Wand2 size={13} />
+                          Auto-Generate Code
+                        </button>
+                      </div>
+                      <input
+                        id="course-code-input"
+                        type="text"
+                        className={`w-full p-5 border-4 rounded-2xl font-mono font-bold text-lg uppercase outline-none transition-colors ${
+                          courseErrors.code
+                            ? 'border-rose-600 bg-rose-50/40 focus:bg-white'
+                            : 'border-black focus:bg-green-50'
+                        }`}
+                        value={courseForm.code || ''}
+                        onChange={e => {
+                          setCourseForm({ ...courseForm, code: e.target.value.toUpperCase() });
+                          if (courseErrors.code) setCourseErrors(prev => ({ ...prev, code: '' }));
+                        }}
+                        placeholder="e.g. MATH-401"
+                      />
+                      {courseErrors.code && (
+                        <p role="alert" className="text-xs font-bold text-rose-700 flex items-center gap-1.5">
+                          <AlertCircle size={14} className="shrink-0" />
+                          <span>{courseErrors.code}</span>
+                        </p>
+                      )}
                     </div>
-                    <div className="space-y-4 md:col-span-2">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Description</label>
-                      <textarea className="w-full p-6 border-4 border-black rounded-2xl font-black text-lg outline-none h-32 focus:bg-green-50" value={courseForm.description || ''} onChange={e => setCourseForm({...courseForm, description: e.target.value})} placeholder="Enter a comprehensive description for this module..." />
+
+                    <div className="space-y-2.5">
+                      <label htmlFor="course-level-select" className="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                        Education Level
+                      </label>
+                      <select
+                        id="course-level-select"
+                        className="w-full p-5 border-4 border-black rounded-2xl font-bold text-base bg-white outline-none focus:bg-green-50"
+                        value={courseForm.level || EducationLevel.SECONDARY}
+                        onChange={e => setCourseForm({ ...courseForm, level: e.target.value as EducationLevel })}
+                      >
+                        {Object.values(EducationLevel).map(lvl => (
+                          <option key={lvl} value={lvl}>{lvl}</option>
+                        ))}
+                      </select>
                     </div>
+
+                    <div className="space-y-2.5">
+                      <label htmlFor="course-points-input" className="text-xs font-black uppercase tracking-wider text-slate-700 block">
+                        Completion Reward (KP Points)
+                      </label>
+                      <input
+                        id="course-points-input"
+                        type="number"
+                        min={0}
+                        step={10}
+                        className="w-full p-5 border-4 border-black rounded-2xl font-mono font-bold text-lg outline-none focus:bg-green-50 tabular-nums"
+                        value={courseForm.points ?? 100}
+                        onChange={e => setCourseForm({ ...courseForm, points: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                      />
+                    </div>
+
+                    <div className="space-y-2.5 md:col-span-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label htmlFor="course-description-input" className="text-xs font-black uppercase tracking-wider text-slate-700">
+                          Description <span className="text-rose-600">*</span>
+                        </label>
+                        <span className="text-xs font-mono font-semibold text-slate-500 tabular-nums">
+                          {(courseForm.description || '').trim().length} chars
+                        </span>
+                      </div>
+                      <textarea
+                        id="course-description-input"
+                        rows={4}
+                        className={`w-full p-5 border-4 rounded-2xl font-medium text-base leading-relaxed outline-none transition-colors resize-y ${
+                          courseErrors.description
+                            ? 'border-rose-600 bg-rose-50/40 focus:bg-white'
+                            : 'border-black focus:bg-green-50'
+                        }`}
+                        value={courseForm.description || ''}
+                        onChange={e => {
+                          setCourseForm({ ...courseForm, description: e.target.value });
+                          if (courseErrors.description) setCourseErrors(prev => ({ ...prev, description: '' }));
+                        }}
+                        placeholder="Describe the core topics, learning scope, and target outcomes for this module..."
+                      />
+                      {courseErrors.description && (
+                        <p role="alert" className="text-xs font-bold text-rose-700 flex items-center gap-1.5">
+                          <AlertCircle size={14} className="shrink-0" />
+                          <span>{courseErrors.description}</span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Live Registry Preview */}
+                  <div className="bg-slate-50 border-4 border-black rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1 min-w-0">
+                      <p className="text-xs font-mono font-bold uppercase text-green-700">
+                        {(courseForm.code || 'COURSE-CODE').toUpperCase()} · {courseForm.level || EducationLevel.SECONDARY} · {courseForm.points ?? 100} KP
+                      </p>
+                      <p className="text-lg font-black text-slate-900 truncate">
+                        {courseForm.title?.trim() || 'Untitled Module Preview'}
+                      </p>
+                      <p className="text-xs text-slate-600 line-clamp-1">
+                        {courseForm.description?.trim() || 'Module description will appear here in the course catalog.'}
+                      </p>
+                    </div>
+                    <span className="text-xs font-black uppercase text-slate-500 shrink-0">
+                      Step 1 of 5
+                    </span>
                   </div>
                 </div>
               )}
 
               {courseWizardStep === 2 && (
                 <div className="space-y-8 animate-fadeIn">
-                  <h4 className="text-3xl font-black uppercase italic border-l-8 border-blue-600 pl-4">Step 2: Allocation</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                    <div className="space-y-4">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Grade</label>
+                  <div className="border-b-2 border-slate-200 pb-4">
+                    <h4 className="text-2xl md:text-3xl font-black uppercase italic text-slate-900">Step 2: Allocation</h4>
+                    <p className="text-xs font-medium text-slate-500 mt-1">Assign the grade, academic stream, subject domain, and lead instructor.</p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div className="space-y-2.5">
+                      <label className="text-xs font-black uppercase tracking-wider text-slate-700">Grade <span className="text-rose-600">*</span></label>
                       <select 
-                        className="w-full p-6 border-4 border-black rounded-2xl font-black text-lg outline-none focus:bg-blue-50" 
+                        className="w-full p-5 border-4 border-black rounded-2xl font-bold text-lg outline-none focus:bg-blue-50 bg-white" 
                         value={courseForm.grade} 
                         onChange={e => {
                           const newGrade = e.target.value as Grade;
@@ -4685,16 +5084,17 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           if (newGrade === Grade.G9 || newGrade === Grade.G10) {
                             newStream = Stream.GENERAL;
                           }
-                          setCourseForm({...courseForm, grade: newGrade, stream: newStream, subject: ''});
+                          const nextLevel = newGrade.startsWith('TVET') ? EducationLevel.TVET : EducationLevel.SECONDARY;
+                          setCourseForm({...courseForm, grade: newGrade, stream: newStream, level: nextLevel, subject: ''});
                         }}
                       >
                          {Object.values(Grade).map(g => <option key={g} value={g}>{g}</option>)}
                       </select>
                     </div>
-                    <div className="space-y-4">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Stream</label>
+                    <div className="space-y-2.5">
+                      <label className="text-xs font-black uppercase tracking-wider text-slate-700">Stream</label>
                       <select 
-                        className={`w-full p-6 border-4 border-black rounded-2xl font-black text-lg outline-none focus:bg-blue-50 transition-all ${(courseForm.grade === Grade.G9 || courseForm.grade === Grade.G10) ? 'bg-gray-100 opacity-50 cursor-not-allowed' : ''}`}
+                        className={`w-full p-5 border-4 border-black rounded-2xl font-bold text-lg outline-none focus:bg-blue-50 transition-all ${(courseForm.grade === Grade.G9 || courseForm.grade === Grade.G10) ? 'bg-gray-100 opacity-50 cursor-not-allowed' : 'bg-white'}`}
                         value={courseForm.stream} 
                         onChange={e => {
                           const newStream = e.target.value as Stream;
@@ -4705,24 +5105,32 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                          {Object.values(Stream).map(s => <option key={s} value={s}>{s}</option>)}
                       </select>
                     </div>
-                    <div className="space-y-4 md:col-span-2">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Subject (Course)</label>
+                    <div className="space-y-2.5 md:col-span-2">
+                      <label className="text-xs font-black uppercase tracking-wider text-slate-700">Subject (Course) <span className="text-rose-600">*</span></label>
                       <select 
-                        className="w-full p-6 border-4 border-black rounded-2xl font-black text-lg outline-none focus:bg-blue-50"
+                        className={`w-full p-5 border-4 rounded-2xl font-bold text-lg outline-none bg-white ${courseErrors.subject ? 'border-rose-600' : 'border-black focus:bg-blue-50'}`}
                         value={courseForm.subject || ''}
-                        onChange={e => setCourseForm({...courseForm, subject: e.target.value})}
+                        onChange={e => {
+                          setCourseForm({...courseForm, subject: e.target.value});
+                          if (courseErrors.subject) setCourseErrors(prev => ({ ...prev, subject: '' }));
+                        }}
                       >
                         <option value="">Select Domain Subject</option>
                         {getSubjectsBySelection(courseForm.grade as Grade, courseForm.stream as Stream).map(s => (
                           <option key={s} value={s}>{s}</option>
                         ))}
                       </select>
+                      {courseErrors.subject && (
+                        <p role="alert" className="text-xs font-bold text-rose-700 flex items-center gap-1.5">
+                          <AlertCircle size={14} /> <span>{courseErrors.subject}</span>
+                        </p>
+                      )}
                     </div>
-                    <div className="space-y-4 md:col-span-2">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Instructor</label>
-                      <div className="flex gap-4">
+                    <div className="space-y-2.5 md:col-span-2">
+                      <label className="text-xs font-black uppercase tracking-wider text-slate-700">Instructor <span className="text-rose-600">*</span></label>
+                      <div className="flex flex-col md:flex-row gap-4">
                         <select 
-                          className="flex-1 p-6 border-4 border-black rounded-2xl font-black text-lg outline-none focus:bg-blue-50" 
+                          className="flex-1 p-5 border-4 border-black rounded-2xl font-bold text-lg outline-none focus:bg-blue-50 bg-white" 
                           value={users.find(u => u.name === courseForm.instructor)?.id || ''} 
                           onChange={e => {
                             const selectedUser = users.find(u => u.id === e.target.value);
@@ -4734,6 +5142,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 instructorEmail: selectedUser.email,
                                 instructorPhoto: selectedUser.photo
                               });
+                              if (courseErrors.instructor) setCourseErrors(prev => ({ ...prev, instructor: '' }));
                             } else {
                               setCourseForm({
                                 ...courseForm, 
@@ -4750,15 +5159,23 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
                           ))}
                         </select>
-                        <div className="flex-1 space-y-4">
+                        <div className="flex-1">
                           <input 
-                            className="w-full p-6 border-4 border-black rounded-2xl font-black text-lg outline-none focus:bg-blue-50" 
+                            className={`w-full p-5 border-4 rounded-2xl font-bold text-lg outline-none ${courseErrors.instructor ? 'border-rose-600' : 'border-black focus:bg-blue-50'}`}
                             value={courseForm.instructor || ''} 
-                            onChange={e => setCourseForm({...courseForm, instructor: e.target.value})} 
-                            placeholder="Or enter name manually..." 
+                            onChange={e => {
+                              setCourseForm({...courseForm, instructor: e.target.value});
+                              if (courseErrors.instructor) setCourseErrors(prev => ({ ...prev, instructor: '' }));
+                            }} 
+                            placeholder="Or enter instructor name manually..." 
                           />
                         </div>
                       </div>
+                      {courseErrors.instructor && (
+                        <p role="alert" className="text-xs font-bold text-rose-700 flex items-center gap-1.5">
+                          <AlertCircle size={14} /> <span>{courseErrors.instructor}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -4766,12 +5183,15 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {courseWizardStep === 3 && (
                 <div className="space-y-8 animate-fadeIn">
-                  <h4 className="text-3xl font-black uppercase italic border-l-8 border-purple-600 pl-4">Step 3: Prerequisites & Metadata</h4>
+                  <div className="border-b-2 border-slate-200 pb-4">
+                    <h4 className="text-2xl md:text-3xl font-black uppercase italic text-slate-900">Step 3: Prerequisites & Metadata</h4>
+                    <p className="text-xs font-medium text-slate-500 mt-1">Configure prerequisite modules, initial enrollment count, and course cover artwork.</p>
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
                     <div className="space-y-4 md:col-span-2">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Prerequisites</label>
+                      <label className="text-xs font-black uppercase tracking-wider text-slate-700">Prerequisites</label>
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-h-48 overflow-y-auto p-4 border-4 border-black rounded-2xl bg-gray-50">
-                        {courses.map(c => (
+                        {courses.filter(c => c.id !== editingCourse?.id).map(c => (
                           <label key={c.id} className="flex items-center gap-2 cursor-pointer group">
                             <input 
                               type="checkbox" 
@@ -4786,32 +5206,33 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               }}
                               className="w-4 h-4 border-2 border-black rounded accent-purple-600"
                             />
-                            <span className="text-[10px] font-black uppercase group-hover:text-purple-600 transition-colors">{c.code}</span>
+                            <span className="text-xs font-black uppercase group-hover:text-purple-600 transition-colors">{c.code}</span>
                           </label>
                         ))}
-                        {courses.length === 0 && <p className="text-[10px] font-bold text-gray-400 uppercase italic col-span-full">No courses available for selection.</p>}
+                        {courses.filter(c => c.id !== editingCourse?.id).length === 0 && <p className="text-xs font-bold text-gray-400 italic col-span-full">No other courses available for prerequisite selection.</p>}
                       </div>
-                      <p className="text-[8px] font-bold text-gray-400 uppercase italic">Selected: {courseForm.prerequisites?.join(', ') || 'None'}</p>
+                      <p className="text-xs font-semibold text-gray-500">Selected: {courseForm.prerequisites?.join(', ') || 'None'}</p>
                     </div>
-                    <div className="space-y-4">
-                      <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Initial Enrolled Students</label>
-                      <input type="number" min="0" className="w-full p-6 border-4 border-black rounded-2xl font-black text-lg outline-none focus:bg-purple-50" value={courseForm.enrolledStudents || 0} onChange={e => setCourseForm({...courseForm, enrolledStudents: parseInt(e.target.value) || 0})} />
+                    <div className="space-y-2.5">
+                      <label className="text-xs font-black uppercase tracking-wider text-slate-700">Initial Enrolled Students</label>
+                      <input type="number" min="0" className="w-full p-5 border-4 border-black rounded-2xl font-bold text-lg outline-none focus:bg-purple-50 tabular-nums" value={courseForm.enrolledStudents || 0} onChange={e => setCourseForm({...courseForm, enrolledStudents: Math.max(0, parseInt(e.target.value, 10) || 0)})} />
                     </div>
-                    <div className="space-y-4">
+                    <div className="space-y-2.5">
                       <div className="flex justify-between items-end">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Thumbnail URL</label>
+                        <label className="text-xs font-black uppercase tracking-wider text-slate-700">Thumbnail URL</label>
                         <button 
+                          type="button"
                           onClick={() => handleGenerateAIImage('course')} 
                           disabled={isGeneratingImage || !courseForm.title}
-                          className="flex items-center gap-2 text-[10px] font-black uppercase text-purple-600 hover:text-purple-800 disabled:opacity-50"
+                          className="flex items-center gap-2 text-xs font-black uppercase text-purple-600 hover:text-purple-800 disabled:opacity-50"
                         >
-                          {isGeneratingImage ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}
-                          Manifest with AI
+                          {isGeneratingImage ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                          Generate Cover
                         </button>
                       </div>
-                      <input className="w-full p-6 border-4 border-black rounded-2xl font-black text-lg outline-none focus:bg-purple-50" value={courseForm.thumbnail || ''} onChange={e => setCourseForm({...courseForm, thumbnail: e.target.value})} placeholder="https://example.com/image.jpg" />
+                      <input className="w-full p-5 border-4 border-black rounded-2xl font-bold text-base outline-none focus:bg-purple-50" value={courseForm.thumbnail || ''} onChange={e => setCourseForm({...courseForm, thumbnail: e.target.value})} placeholder="https://example.com/image.jpg" />
                       {courseForm.thumbnail && (
-                        <div className="mt-4 border-4 border-black rounded-2xl overflow-hidden h-32 w-full bg-gray-100">
+                        <div className="mt-4 border-4 border-black rounded-2xl overflow-hidden h-36 w-full bg-gray-100">
                           <img src={courseForm.thumbnail} alt="Thumbnail Preview" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                         </div>
                       )}
@@ -4822,24 +5243,31 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {courseWizardStep === 4 && (
                 <div className="space-y-8 animate-fadeIn">
-                  <h4 className="text-3xl font-black uppercase italic border-l-8 border-yellow-500 pl-4">Step 4: Lesson Forge</h4>
+                  <div className="border-b-2 border-slate-200 pb-4">
+                    <h4 className="text-2xl md:text-3xl font-black uppercase italic text-slate-900">Step 4: Lesson Forge</h4>
+                    <p className="text-xs font-medium text-slate-500 mt-1">Build and sequence the curriculum lessons, videos, documents, and reading units.</p>
+                  </div>
                   
-                  <div className="space-y-8 bg-yellow-50 p-10 rounded-[3rem] border-4 border-black">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                      <div className="space-y-4">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Lesson Title</label>
-                        <input className="w-full p-6 border-4 border-black rounded-2xl font-black focus:bg-white" value={currentLesson.title || ''} onChange={e => setCurrentLesson({...currentLesson, title: e.target.value})} />
+                  <div className="space-y-8 bg-yellow-50 p-6 md:p-10 rounded-[2.5rem] border-4 border-black">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                      <div className="space-y-2 md:col-span-1">
+                        <label className="text-xs font-black uppercase tracking-wider text-slate-700">Lesson Title</label>
+                        <input className="w-full p-5 border-4 border-black rounded-2xl font-bold focus:bg-white bg-white" placeholder="e.g. Limits & Continuity" value={currentLesson.title || ''} onChange={e => setCurrentLesson({...currentLesson, title: e.target.value})} />
                       </div>
-                      <div className="space-y-4">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Content Type</label>
-                        <select className="w-full p-6 border-4 border-black rounded-2xl font-black focus:bg-white" value={currentLesson.contentType} onChange={e => setCurrentLesson({...currentLesson, contentType: e.target.value as 'video' | 'reading' | 'document'})}>
+                      <div className="space-y-2">
+                        <label className="text-xs font-black uppercase tracking-wider text-slate-700">Duration</label>
+                        <input className="w-full p-5 border-4 border-black rounded-2xl font-bold focus:bg-white bg-white" placeholder="e.g. 25 mins" value={currentLesson.duration || ''} onChange={e => setCurrentLesson({...currentLesson, duration: e.target.value})} />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-xs font-black uppercase tracking-wider text-slate-700">Content Type</label>
+                        <select className="w-full p-5 border-4 border-black rounded-2xl font-bold focus:bg-white bg-white" value={currentLesson.contentType} onChange={e => setCurrentLesson({...currentLesson, contentType: e.target.value as 'video' | 'reading' | 'document'})}>
                           <option value="video">Video Stream</option>
-                          <option value="reading">Secure PDF</option>
+                          <option value="reading">Secure PDF / Reading</option>
                           <option value="document">Document (PDF/Word/PPT)</option>
                         </select>
                       </div>
-                      <div className="md:col-span-2 space-y-4">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">
+                      <div className="md:col-span-3 space-y-4">
+                        <label className="text-xs font-black uppercase tracking-wider text-slate-700">
                           {currentLesson.contentType === 'document' ? 'Upload Lesson Document' : (currentLesson.contentType === 'video' ? 'Video Upload / URL' : 'Resource URL')}
                         </label>
                         {currentLesson.contentType === 'document' ? (
@@ -4895,15 +5323,16 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <input className="w-full p-6 border-4 border-black rounded-2xl font-black focus:bg-white" placeholder="PDF URL" value={currentLesson.pdfUrl || ''} onChange={e => setCurrentLesson({...currentLesson, pdfUrl: e.target.value})} />
                         )}
                       </div>
-                      <div className="md:col-span-2 space-y-4">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Lesson Content (Markdown)</label>
-                        <textarea className="w-full p-6 border-4 border-black rounded-2xl font-black h-40 focus:bg-white" value={currentLesson.content} onChange={e => setCurrentLesson({...currentLesson, content: e.target.value})} />
+                      <div className="md:col-span-3 space-y-2.5">
+                        <label className="text-xs font-black uppercase tracking-wider text-slate-700">Lesson Content (Markdown)</label>
+                        <textarea className="w-full p-5 border-4 border-black rounded-2xl font-medium h-40 focus:bg-white bg-white" placeholder="Write lesson summary, key formulas, or study notes..." value={currentLesson.content} onChange={e => setCurrentLesson({...currentLesson, content: e.target.value})} />
                       </div>
                     </div>
                     <button 
+                      type="button"
                       onClick={addLesson} 
                       disabled={isUploadingVideo}
-                      className="w-full py-6 bg-yellow-500 text-black rounded-2xl border-4 border-black font-black uppercase shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all disabled:opacity-50 flex items-center justify-center gap-4"
+                      className="w-full py-5 bg-yellow-500 text-black rounded-2xl border-4 border-black font-black uppercase shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all disabled:opacity-50 flex items-center justify-center gap-4"
                     >
                       {isUploadingVideo ? (
                         <>
@@ -4915,7 +5344,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       )}
                     </button>
                     {editingLessonIndex !== null && (
-                      <button onClick={() => { setEditingLessonIndex(null); setCurrentLesson({ title: '', content: '', contentType: 'video', videoUrl: '', pdfUrl: '', fileUrl: '', fileName: '' }); }} className="w-full mt-4 text-rose-600 font-black uppercase text-xs">Cancel Edit</button>
+                      <button type="button" onClick={() => { setEditingLessonIndex(null); setCurrentLesson({ title: '', duration: '15 mins', content: '', contentType: 'video', videoUrl: '', pdfUrl: '', fileUrl: '', fileName: '' }); }} className="w-full mt-4 text-rose-600 font-black uppercase text-xs">Cancel Edit</button>
                     )}
                   </div>
 
@@ -4952,34 +5381,56 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {courseWizardStep === 5 && (
                 <div className="space-y-8 animate-fadeIn">
-                  <h4 className="text-3xl font-black uppercase italic border-l-8 border-rose-600 pl-4">Step 5: Syllabus & Resources</h4>
+                  <div className="border-b-2 border-slate-200 pb-4">
+                    <h4 className="text-2xl md:text-3xl font-black uppercase italic text-slate-900">Step 5: Syllabus & Resources</h4>
+                    <p className="text-xs font-medium text-slate-500 mt-1">Outline the official syllabus, measurable learning objectives, and downloadable course materials.</p>
+                  </div>
                   
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
                     <div className="space-y-6">
-                      <div className="space-y-4">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Syllabus (Markdown or URL)</label>
-                        <textarea className="w-full p-6 border-4 border-black rounded-2xl font-black text-lg outline-none h-40 focus:bg-rose-50" value={courseForm.syllabus} onChange={e => setCourseForm({...courseForm, syllabus: e.target.value})} placeholder="Enter course syllabus or link to PDF..." />
+                      <div className="space-y-2.5">
+                        <label className="text-xs font-black uppercase tracking-wider text-slate-700">Syllabus (Markdown or URL)</label>
+                        <textarea className="w-full p-5 border-4 border-black rounded-2xl font-medium text-base outline-none h-40 focus:bg-rose-50" value={courseForm.syllabus || ''} onChange={e => setCourseForm({...courseForm, syllabus: e.target.value})} placeholder="Enter course syllabus or link to PDF..." />
                       </div>
 
-                      <div className="space-y-4">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Learning Objectives</label>
-                        <div className="flex gap-4">
-                          <input className="flex-1 p-6 border-4 border-black rounded-2xl font-black text-lg outline-none focus:bg-rose-50" value={newObjective} onChange={e => setNewObjective(e.target.value)} placeholder="e.g. Master quantum mechanics" />
-                          <button 
-                            onClick={() => {
-                              if (newObjective) {
-                                setCourseForm({...courseForm, learningObjectives: [...(courseForm.learningObjectives || []), newObjective]});
-                                setNewObjective('');
+                      <div className="space-y-2.5">
+                        <label className="text-xs font-black uppercase tracking-wider text-slate-700">Learning Objectives</label>
+                        <div className="flex gap-3">
+                          <input
+                            className="flex-1 p-4 border-4 border-black rounded-2xl font-bold text-base outline-none focus:bg-rose-50"
+                            value={newObjective}
+                            onChange={e => setNewObjective(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                const trimmed = newObjective.trim();
+                                if (trimmed) {
+                                  setCourseForm({...courseForm, learningObjectives: [...(courseForm.learningObjectives || []), trimmed]});
+                                  setNewObjective('');
+                                }
                               }
                             }}
-                            className="px-8 bg-black text-white rounded-2xl border-4 border-black font-black uppercase shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
+                            placeholder="e.g. Evaluate limits and derivatives"
+                          />
+                          <button 
+                            type="button"
+                            onClick={() => {
+                              const trimmed = newObjective.trim();
+                              if (!trimmed) {
+                                showNotification('Enter a learning objective first.', 'error');
+                                return;
+                              }
+                              setCourseForm({...courseForm, learningObjectives: [...(courseForm.learningObjectives || []), trimmed]});
+                              setNewObjective('');
+                            }}
+                            className="px-6 bg-black text-white rounded-2xl border-4 border-black font-black uppercase shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
                           >Add</button>
                         </div>
-                        <div className="flex flex-wrap gap-2 mt-4">
+                        <div className="flex flex-wrap gap-2 mt-3">
                           {courseForm.learningObjectives?.map((obj, idx) => (
-                            <span key={idx} className="px-4 py-2 bg-rose-100 text-rose-800 rounded-full border-2 border-rose-200 font-black text-xs flex items-center gap-2">
+                            <span key={idx} className="px-3.5 py-1.5 bg-rose-50 text-rose-900 rounded-lg border-2 border-rose-300 font-bold text-xs flex items-center gap-2">
                               {obj}
-                              <button onClick={() => setCourseForm({...courseForm, learningObjectives: courseForm.learningObjectives?.filter((_, i) => i !== idx)})} className="hover:text-rose-600">×</button>
+                              <button type="button" onClick={() => setCourseForm({...courseForm, learningObjectives: courseForm.learningObjectives?.filter((_, i) => i !== idx)})} className="hover:text-rose-600 font-black" aria-label={`Remove objective ${obj}`}>×</button>
                             </span>
                           ))}
                         </div>
@@ -4987,44 +5438,52 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
 
                     <div className="space-y-6">
-                      <div className="space-y-4 p-8 bg-gray-50 border-4 border-black rounded-[3rem]">
+                      <div className="space-y-4 p-6 md:p-8 bg-gray-50 border-4 border-black rounded-[2rem]">
                         <h5 className="text-xl font-black uppercase italic">Add Course Material</h5>
                         <div className="space-y-4">
-                          <input className="w-full p-4 border-4 border-black rounded-xl font-black" placeholder="Material Title" value={newMaterial.title} onChange={e => setNewMaterial({...newMaterial, title: e.target.value})} />
-                          <select className="w-full p-4 border-4 border-black rounded-xl font-black" value={newMaterial.type} onChange={e => setNewMaterial({...newMaterial, type: e.target.value as any})}>
+                          <input className="w-full p-4 border-4 border-black rounded-xl font-bold bg-white" placeholder="Material Title" value={newMaterial.title || ''} onChange={e => setNewMaterial({...newMaterial, title: e.target.value})} />
+                          <select className="w-full p-4 border-4 border-black rounded-xl font-bold bg-white" value={newMaterial.type} onChange={e => setNewMaterial({...newMaterial, type: e.target.value as any})}>
                             <option value="document">Document (PDF/Doc)</option>
                             <option value="video">Video Resource</option>
                             <option value="link">External Link</option>
                             <option value="other">Other Resource</option>
                           </select>
-                          <input className="w-full p-4 border-4 border-black rounded-xl font-black" placeholder="Resource URL" value={newMaterial.url} onChange={e => setNewMaterial({...newMaterial, url: e.target.value})} />
+                          <input className="w-full p-4 border-4 border-black rounded-xl font-bold bg-white" placeholder="Resource URL (https://...)" value={newMaterial.url || ''} onChange={e => setNewMaterial({...newMaterial, url: e.target.value})} />
                           <button 
+                            type="button"
                             onClick={() => {
-                              if (newMaterial.title && newMaterial.url) {
-                                const material: CourseMaterial = {
-                                  ...newMaterial as CourseMaterial,
-                                  id: `mat-${Date.now()}`,
-                                  addedAt: new Date().toISOString()
-                                };
-                                setCourseForm({...courseForm, materials: [...(courseForm.materials || []), material]});
-                                setNewMaterial({ title: '', type: 'document', url: '' });
+                              const title = (newMaterial.title || '').trim();
+                              const url = (newMaterial.url || '').trim();
+                              if (!title || !url) {
+                                showNotification('Material title and resource URL are required.', 'error');
+                                return;
                               }
+                              const material: CourseMaterial = {
+                                ...newMaterial as CourseMaterial,
+                                title,
+                                url,
+                                id: `mat-${Date.now()}`,
+                                addedAt: new Date().toISOString()
+                              };
+                              setCourseForm({...courseForm, materials: [...(courseForm.materials || []), material]});
+                              setNewMaterial({ title: '', type: 'document', url: '' });
+                              showNotification(`Added material "${title}".`, 'success');
                             }}
                             className="w-full py-4 bg-green-600 text-white rounded-xl border-4 border-black font-black uppercase shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
                           >Deploy Material</button>
                         </div>
                       </div>
 
-                      <div className="space-y-4">
-                        <label className="text-[10px] font-black uppercase tracking-widest text-gray-400">Material Inventory</label>
+                      <div className="space-y-3">
+                        <label className="text-xs font-black uppercase tracking-wider text-slate-700">Material Inventory</label>
                         <div className="space-y-2 max-h-48 overflow-y-auto">
                           {courseForm.materials?.map((mat, idx) => (
-                            <div key={idx} className="flex justify-between items-center p-4 bg-white border-4 border-black rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-                              <div>
-                                <p className="font-black text-sm">{mat.title}</p>
-                                <p className="text-[8px] font-bold text-blue-600 uppercase">{mat.type}</p>
+                            <div key={mat.id || idx} className="flex justify-between items-center p-4 bg-white border-4 border-black rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                              <div className="min-w-0 pr-3">
+                                <p className="font-black text-sm truncate">{mat.title}</p>
+                                <p className="text-[10px] font-bold text-blue-600 uppercase">{mat.type}</p>
                               </div>
-                              <button onClick={() => setCourseForm({...courseForm, materials: courseForm.materials?.filter((_, i) => i !== idx)})} className="text-rose-600 font-black text-xs">REMOVE</button>
+                              <button type="button" onClick={() => setCourseForm({...courseForm, materials: courseForm.materials?.filter((_, i) => i !== idx)})} className="text-rose-600 font-black text-xs shrink-0">REMOVE</button>
                             </div>
                           ))}
                           {(!courseForm.materials || courseForm.materials.length === 0) && <p className="text-center text-xs font-bold text-gray-400 py-4 uppercase">No materials deployed.</p>}
@@ -5035,17 +5494,19 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               )}
 
-              <div className="flex gap-8 pt-12 border-t-8 border-black">
-                <button onClick={() => { setIsAddingCourse(false); setCourseWizardStep(1); }} className="flex-1 py-8 border-8 border-black rounded-[3rem] font-black uppercase text-2xl hover:bg-gray-50 transition-all">Abort</button>
+              <div className="flex flex-col sm:flex-row gap-4 pt-10 mt-10 border-t-8 border-black">
+                <button type="button" onClick={closeCourseModal} className="flex-1 py-6 border-8 border-black rounded-[2.5rem] font-black uppercase text-xl hover:bg-gray-50 transition-all">Cancel</button>
                 
                 {courseWizardStep > 1 && (
-                  <button onClick={() => setCourseWizardStep(prev => prev - 1)} className="flex-1 py-8 border-8 border-black rounded-[3rem] font-black uppercase text-2xl hover:bg-gray-50 transition-all">Previous</button>
+                  <button type="button" onClick={() => setCourseWizardStep(prev => prev - 1)} className="flex-1 py-6 border-8 border-black rounded-[2.5rem] font-black uppercase text-xl hover:bg-gray-50 transition-all">Previous</button>
                 )}
                 
                 {courseWizardStep < 5 ? (
-                  <button onClick={() => setCourseWizardStep(prev => prev + 1)} className="flex-2 py-8 bg-black text-white border-8 border-black rounded-[3rem] font-black uppercase text-2xl shadow-[15px_15px_0px_0px_rgba(0,208,90,1)] hover:translate-y-2 active:shadow-none transition-all">Next Step</button>
+                  <button type="button" onClick={handleNextCourseStep} className="flex-[2] py-6 bg-black text-white border-8 border-black rounded-[2.5rem] font-black uppercase text-xl shadow-[12px_12px_0px_0px_rgba(0,208,90,1)] hover:translate-y-1 active:shadow-none transition-all">Next Step</button>
                 ) : (
-                  <button onClick={() => handleCommitCourse()} className="flex-2 py-8 bg-black text-white border-8 border-black rounded-[3rem] font-black uppercase text-2xl shadow-[15px_15px_0px_0px_rgba(0,208,90,1)] hover:translate-y-2 active:shadow-none transition-all">Synchronize Course</button>
+                  <button type="button" onClick={handleCommitCourse} className="flex-[2] py-6 bg-black text-white border-8 border-black rounded-[2.5rem] font-black uppercase text-xl shadow-[12px_12px_0px_0px_rgba(0,208,90,1)] hover:translate-y-1 active:shadow-none transition-all">
+                    {editingCourse ? 'Update Course' : 'Deploy Course'}
+                  </button>
                 )}
               </div>
             </div>
@@ -5171,7 +5632,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="flex justify-between items-center">
              <h3 className="text-4xl font-black uppercase italic tracking-tighter text-blue-900">Course Registry</h3>
              {/* Fix: setCourseForm and initialCourseForm now defined */}
-             <button onClick={() => { setCourseForm(initialCourseForm); setCourseWizardStep(1); setIsAddingCourse(true); }} className="bg-green-600 text-white px-10 py-5 rounded-3xl border-8 border-black font-black uppercase text-sm shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all">＋ Add New Course</button>
+             <button onClick={() => { setEditingCourse(null); setCourseForm(initialCourseForm); setCourseErrors({}); setCourseWizardStep(1); setIsAddingCourse(true); }} className="bg-green-600 text-white px-10 py-5 rounded-3xl border-8 border-black font-black uppercase text-sm shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all">＋ Add New Course</button>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
             {courses.map(course => (
@@ -5183,17 +5644,34 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <p className="text-[10px] font-bold text-blue-600 uppercase mt-2">{course.subject} / {course.grade}</p>
                   <p className="text-[10px] font-black text-gray-500 uppercase mt-1 italic">Instructor: {course.instructor}</p>
                 </div>
-                <div className="mt-8 pt-6 border-t-2 border-black flex justify-between items-center">
-                   <p className="text-xs font-black uppercase text-gray-400">{course.lessons.length} Lessons</p>
-                   <div className="flex gap-3">
-                      <button onClick={() => handleGenerateAIExam(course)} className="bg-purple-600 text-white px-6 py-2 rounded-lg border-2 border-black font-black uppercase text-[10px] flex items-center gap-2">
+                <div className="mt-8 pt-6 border-t-2 border-black flex flex-wrap justify-between items-center gap-3">
+                   <p className="text-xs font-black uppercase text-gray-400 shrink-0">{course.lessons.length} Lessons</p>
+                   <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={() => {
+                          const courseUrl = `${window.location.origin}/?courseId=${encodeURIComponent(course.id)}`;
+                          setQrContent({
+                            type: 'course',
+                            title: course.title,
+                            subtitle: `${course.subject} • ${course.grade}`,
+                            code: course.code,
+                            url: courseUrl
+                          });
+                          setQrLinkCopied(false);
+                          setIsQRModalOpen(true);
+                        }}
+                        className="bg-orange-100 text-orange-700 px-3 py-2 rounded-lg border-2 border-orange-400 font-black uppercase text-[10px] flex items-center gap-1.5 hover:bg-orange-200 transition-colors"
+                        title="Generate Unique Module Access QR Code"
+                      >
+                        <QrCode size={13} /> Module QR
+                      </button>
+                      <button onClick={() => handleGenerateAIExam(course)} className="bg-purple-600 text-white px-4 py-2 rounded-lg border-2 border-black font-black uppercase text-[10px] flex items-center gap-1.5">
                         <Sparkles className="w-3 h-3" /> AI Exam
                       </button>
-                      {/* Fix: setCourseForm and editingCourse handled */}
-                      <button onClick={() => { setEditingCourse(course); setCourseForm(course); setCourseWizardStep(1); setIsAddingCourse(true); }} className="bg-black text-white px-6 py-2 rounded-lg border-2 border-black font-black uppercase text-[10px]">Edit Course</button>
+                      <button onClick={() => { setEditingCourse(course); setCourseForm(course); setCourseErrors({}); setCourseWizardStep(1); setIsAddingCourse(true); }} className="bg-black text-white px-4 py-2 rounded-lg border-2 border-black font-black uppercase text-[10px]">Edit Course</button>
                       <button 
                         onClick={() => handleDownloadSyllabus(course)}
-                        className="bg-purple-100 text-purple-700 px-4 py-2 rounded-lg border-2 border-purple-400 font-black uppercase text-[10px] flex items-center gap-2 hover:bg-purple-200 transition-colors"
+                        className="bg-purple-100 text-purple-700 px-3 py-2 rounded-lg border-2 border-purple-400 font-black uppercase text-[10px] flex items-center gap-1.5 hover:bg-purple-200 transition-colors"
                       >
                         <Download size={12} /> Syllabus
                       </button>
@@ -5430,8 +5908,15 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({
                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button 
                         onClick={() => {
-                          const examUrl = `${window.location.origin}?examId=${exam.id}`;
-                          setQrContent({ title: exam.title, url: examUrl });
+                          const examUrl = `${window.location.origin}/?examId=${encodeURIComponent(exam.id)}`;
+                          setQrContent({
+                            type: 'exam',
+                            title: exam.title,
+                            subtitle: `${exam.subject} • ${exam.grade}`,
+                            code: exam.courseCode,
+                            url: examUrl
+                          });
+                          setQrLinkCopied(false);
                           setIsQRModalOpen(true);
                         }}
                         className="bg-orange-100 text-orange-700 px-3 py-1.5 rounded-lg border-2 border-orange-400 font-black uppercase text-[10px] flex items-center gap-1.5 hover:bg-orange-200 transition-colors"

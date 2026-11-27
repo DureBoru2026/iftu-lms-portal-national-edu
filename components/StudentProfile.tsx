@@ -29,6 +29,7 @@ interface StudentProfileProps {
   allCourses: Course[];
   examResults: ExamResult[];
   onOpenTutor?: (content: string, title: string, prompt?: string) => void;
+  onOpenCourse?: (course: Course) => void;
   assignments?: Assignment[];
   submissions?: AssignmentSubmission[];
   onNavClick?: (view: string) => void;
@@ -47,8 +48,11 @@ interface ScanVerification {
     status?: string;
     issuedAt?: string;
     securityHash?: string;
+    courseId?: string;
+    moduleCode?: string;
     [key: string]: any;
   } | null;
+  matchedCourse?: Course;
   isValidSovereignId: boolean;
   isSelfMatch: boolean;
   verifiedAt: string;
@@ -204,6 +208,7 @@ const StudentProfile: React.FC<StudentProfileProps> = ({
   allCourses, 
   examResults, 
   onOpenTutor,
+  onOpenCourse,
   assignments = [],
   submissions = [],
   onNavClick
@@ -453,12 +458,48 @@ const StudentProfile: React.FC<StudentProfileProps> = ({
       parsed = { rawText: payloadString };
     }
 
-    const isSovereignFormat = Boolean(parsed && (parsed.issuer?.includes('IFTU') || parsed.studentId || parsed.rawText?.includes('IFTU')));
+    let extractedCourseId: string | null = parsed?.courseId || parsed?.moduleId || null;
+    if (!extractedCourseId && payloadString) {
+      try {
+        const parsedUrl = new URL(payloadString, window.location.origin);
+        extractedCourseId = parsedUrl.searchParams.get('courseId') || parsedUrl.searchParams.get('moduleId');
+      } catch {
+        const match = payloadString.match(/(?:courseId|moduleId)=([^&\s]+)/i);
+        if (match?.[1]) {
+          extractedCourseId = decodeURIComponent(match[1]);
+        }
+      }
+    }
+
+    const matchedCourse = extractedCourseId
+      ? allCourses.find(
+          c => c.id === extractedCourseId || c.code.toLowerCase() === extractedCourseId!.toLowerCase()
+        )
+      : undefined;
+
+    if (matchedCourse) {
+      parsed = {
+        ...parsed,
+        issuer: 'IFTU NATIONAL COURSE REGISTRY',
+        name: matchedCourse.title,
+        courseId: matchedCourse.id,
+        moduleCode: matchedCourse.code,
+        grade: matchedCourse.grade,
+        stream: matchedCourse.stream,
+        sovereignIndex: parsed?.sovereignIndex || matchedCourse.lessons.length
+      };
+    }
+
+    const isSovereignFormat = Boolean(
+      matchedCourse ||
+      (parsed && (parsed.issuer?.includes('IFTU') || parsed.studentId || parsed.rawText?.includes('IFTU')))
+    );
     const isSelf = Boolean(parsed?.studentId && user.studentIdNumber && parsed.studentId === user.studentIdNumber);
 
     const verification: ScanVerification = {
       rawPayload: payloadString,
       parsedData: parsed,
+      matchedCourse,
       isValidSovereignId: isSovereignFormat,
       isSelfMatch: isSelf,
       verifiedAt: new Date().toLocaleTimeString() + ' • ' + new Date().toLocaleDateString(),
@@ -1196,7 +1237,11 @@ const StudentProfile: React.FC<StudentProfileProps> = ({
                           )}
                           <div>
                             <span className={`text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded border border-black ${scanResult.isValidSovereignId ? 'bg-green-200 text-green-800' : 'bg-rose-200 text-rose-800'}`}>
-                              {scanResult.isValidSovereignId ? 'VERIFIED SOVEREIGN ID' : 'UNRECOGNIZED QR PAYLOAD'}
+                              {scanResult.matchedCourse
+                                ? 'VERIFIED COURSE MODULE QR'
+                                : scanResult.isValidSovereignId
+                                  ? 'VERIFIED SOVEREIGN ID'
+                                  : 'UNRECOGNIZED QR PAYLOAD'}
                             </span>
                             <h4 className="text-2xl font-black uppercase italic leading-tight mt-1">
                               {scanResult.parsedData?.name || 'External Digital ID'}
@@ -1208,27 +1253,53 @@ const StudentProfile: React.FC<StudentProfileProps> = ({
                         </span>
                       </div>
 
-                      {/* Verification Details */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-bold">
-                        <div className="p-4 bg-white border-2 border-black rounded-2xl">
-                          <p className="text-[9px] uppercase text-gray-400">Student ID</p>
-                          <p className="font-mono text-sm font-black">{scanResult.parsedData?.studentId || 'N/A'}</p>
+                      {scanResult.matchedCourse ? (
+                        <div className="space-y-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-bold">
+                            <div className="p-4 bg-white border-2 border-black rounded-2xl">
+                              <p className="text-[9px] uppercase text-gray-400">Module Code</p>
+                              <p className="font-mono text-sm font-black">{scanResult.matchedCourse.code}</p>
+                            </div>
+                            <div className="p-4 bg-white border-2 border-black rounded-2xl">
+                              <p className="text-[9px] uppercase text-gray-400">Subject & Grade</p>
+                              <p className="font-black">{scanResult.matchedCourse.subject} • {scanResult.matchedCourse.grade}</p>
+                            </div>
+                          </div>
+                          {onOpenCourse && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenCourse(scanResult.matchedCourse!)}
+                              className="w-full py-4 bg-blue-600 text-white border-4 border-black rounded-2xl font-black uppercase text-sm shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] hover:translate-y-0.5 transition-all flex items-center justify-center gap-2"
+                            >
+                              <BookOpen size={18} /> Open Module Page →
+                            </button>
+                          )}
                         </div>
-                        <div className="p-4 bg-white border-2 border-black rounded-2xl">
-                          <p className="text-[9px] uppercase text-gray-400">Sovereign Index</p>
-                          <p className="font-mono text-sm font-black">#{scanResult.parsedData?.sovereignIndex || '??'}</p>
-                        </div>
-                        <div className="p-4 bg-white border-2 border-black rounded-2xl">
-                          <p className="text-[9px] uppercase text-gray-400">Level & Grade</p>
-                          <p className="font-black">{scanResult.parsedData?.grade || 'Grade 10'}</p>
-                        </div>
-                        <div className="p-4 bg-white border-2 border-black rounded-2xl">
-                          <p className="text-[9px] uppercase text-gray-400">Self Match Check</p>
-                          <p className={`font-black ${scanResult.isSelfMatch ? 'text-green-600' : 'text-blue-600'}`}>
-                            {scanResult.isSelfMatch ? '✓ CONFIRMED OWN PROFILE' : 'ℹ️ SCANNED THIRD-PARTY ID'}
-                          </p>
-                        </div>
-                      </div>
+                      ) : (
+                        <>
+                          {/* Verification Details */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-bold">
+                            <div className="p-4 bg-white border-2 border-black rounded-2xl">
+                              <p className="text-[9px] uppercase text-gray-400">Student ID</p>
+                              <p className="font-mono text-sm font-black">{scanResult.parsedData?.studentId || 'N/A'}</p>
+                            </div>
+                            <div className="p-4 bg-white border-2 border-black rounded-2xl">
+                              <p className="text-[9px] uppercase text-gray-400">Sovereign Index</p>
+                              <p className="font-mono text-sm font-black">#{scanResult.parsedData?.sovereignIndex || '??'}</p>
+                            </div>
+                            <div className="p-4 bg-white border-2 border-black rounded-2xl">
+                              <p className="text-[9px] uppercase text-gray-400">Level & Grade</p>
+                              <p className="font-black">{scanResult.parsedData?.grade || 'Grade 10'}</p>
+                            </div>
+                            <div className="p-4 bg-white border-2 border-black rounded-2xl">
+                              <p className="text-[9px] uppercase text-gray-400">Self Match Check</p>
+                              <p className={`font-black ${scanResult.isSelfMatch ? 'text-green-600' : 'text-blue-600'}`}>
+                                {scanResult.isSelfMatch ? '✓ CONFIRMED OWN PROFILE' : 'ℹ️ SCANNED THIRD-PARTY ID'}
+                              </p>
+                            </div>
+                          </div>
+                        </>
+                      )}
 
                       <div className="p-4 bg-white border-2 border-black rounded-2xl space-y-1">
                         <p className="text-[9px] uppercase text-gray-400">Verification Hash Token</p>

@@ -79,7 +79,7 @@ const AboutPortal: React.FC<AboutPortalProps> = ({ currentUser }) => {
               <div className="relative">
                 <div className="absolute inset-0 bg-blue-600 rounded-[3rem] translate-x-4 translate-y-4"></div>
                 <img 
-                  src="/iftu_dashboard_hero.jpg" 
+                  src="/iftu_sovereign_hero_banner.jpg" 
                   alt="IFTU Dashboard Preview" 
                   className="w-full h-auto rounded-[3.5rem] border-8 border-black relative z-10 object-cover shadow-[15px_15px_0px_0px_rgba(0,0,0,1)]"
                   onError={(e) => {
@@ -255,7 +255,7 @@ const AboutPortal: React.FC<AboutPortalProps> = ({ currentUser }) => {
                      <span className="bg-yellow-400 text-black px-4 py-1 rounded-full border-2 border-black text-[10px] font-black uppercase">Official Guide</span>
                    </div>
                    <img 
-                    src="/iftu_tutorial_infographic_1.jpg" 
+                    src="/iftu_students_learning.jpg" 
                     alt="IFTU Tutorial Infographic" 
                     className="w-full h-auto object-contain rounded-3xl"
                     onError={(e) => {
@@ -273,7 +273,7 @@ const AboutPortal: React.FC<AboutPortalProps> = ({ currentUser }) => {
                      <span className="bg-blue-600 text-white px-4 py-1 rounded-full border-2 border-black text-[10px] font-black uppercase">Registry View</span>
                    </div>
                    <img 
-                    src="/iftu_tutorial_infographic_2.jpg" 
+                    src="/iftu_teacher_classroom.jpg" 
                     alt="IFTU Dashboard Guide" 
                     className="w-full h-auto object-contain rounded-3xl"
                     onError={(e) => {

@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Play, Pause, Volume2, VolumeX, Maximize, RotateCcw, Sparkles, CheckCircle, Circle, PlayCircle, FileText, HelpCircle, Send, Trophy, Brain, Download } from 'lucide-react';
+import { Play, Pause, Volume2, VolumeX, Maximize, RotateCcw, Sparkles, CheckCircle, Circle, PlayCircle, FileText, HelpCircle, Send, Trophy, Brain, Download, Check } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Course, Lesson, Question, Language, User, AssignmentSubmission } from '../types';
 import { getLessonDeepDive, generateLessonCheckpoints } from '../services/geminiService';
@@ -199,15 +199,39 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
   }, [missingPrerequisites]);
 
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<{ type: 'success' | 'info' | 'error'; message: string } | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showNotice = (type: 'success' | 'info' | 'error', message: string) => {
+    setStatusNotice({ type, message });
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setStatusNotice(null), 3500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
 
   const completedLessonIds = currentUser?.completedLessons || [];
-  const isCourseComplete = course.lessons.every(l => completedLessonIds.includes(l.id));
+  const rewardedLessonsRef = useRef<Set<string>>(new Set(completedLessonIds));
+
+  useEffect(() => {
+    (currentUser?.completedLessons || []).forEach(id => rewardedLessonsRef.current.add(id));
+  }, [currentUser?.id, currentUser?.completedLessons]);
+
+  const completedCourseLessonsCount = useMemo(
+    () => course.lessons.filter(l => completedLessonIds.includes(l.id)).length,
+    [course.lessons, completedLessonIds]
+  );
+
+  const isCourseComplete = course.lessons.length > 0 && completedCourseLessonsCount === course.lessons.length;
 
   const progressPercentage = useMemo(() => {
     if (course.lessons.length === 0) return 0;
-    const completedCount = course.lessons.filter(l => completedLessonIds.includes(l.id)).length;
-    return Math.round((completedCount / course.lessons.length) * 100);
-  }, [course.lessons, completedLessonIds]);
+    return Math.round((completedCourseLessonsCount / course.lessons.length) * 100);
+  }, [course.lessons.length, completedCourseLessonsCount]);
 
   const getLessonIcon = (lesson: Lesson) => {
     switch (lesson.contentType) {
@@ -255,7 +279,7 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
         await dbService.syncSubmission(newSubmission);
         setSubmission(newSubmission);
         setUploadFile(null);
-        alert("Assignment Submitted Successfully!");
+        showNotice('success', 'Assignment submitted successfully.');
         
         // Mark lesson as complete after submission
         handleFinish(100);
@@ -263,9 +287,69 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
       reader.readAsDataURL(uploadFile);
     } catch (error) {
       console.error("Submission failed:", error);
-      alert("Submission failed. Please try again.");
+      showNotice('error', 'Submission failed. Please try again.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const toggleLessonCompletion = async (lesson: Lesson) => {
+    if (isSyncing) return;
+
+    if (!currentUser) {
+      showNotice('info', 'Please sign in to save your module completion progress.');
+      return;
+    }
+
+    const wasCompleted = completedLessonIds.includes(lesson.id);
+    const shouldAwardPoints = !wasCompleted && !rewardedLessonsRef.current.has(lesson.id);
+
+    setIsSyncing(true);
+    try {
+      const updatedCompletedLessons = wasCompleted
+        ? completedLessonIds.filter(id => id !== lesson.id)
+        : Array.from(new Set([...completedLessonIds, lesson.id]));
+
+      const allCompleted =
+        course.lessons.length > 0 &&
+        course.lessons.every(l => updatedCompletedLessons.includes(l.id));
+
+      const existingCompletedCourses = currentUser.completedCourses || [];
+      const updatedCompletedCourses = allCompleted
+        ? Array.from(new Set([...existingCompletedCourses, course.code]))
+        : existingCompletedCourses.filter(code => code !== course.code && code !== course.id);
+
+      if (shouldAwardPoints) {
+        rewardedLessonsRef.current.add(lesson.id);
+      }
+
+      const updatedUser: User = {
+        ...currentUser,
+        points: shouldAwardPoints ? currentUser.points + 50 : currentUser.points,
+        completedLessons: updatedCompletedLessons,
+        completedCourses: updatedCompletedCourses
+      };
+
+      onUserUpdate(updatedUser);
+      await dbService.syncUser(updatedUser);
+
+      if (!wasCompleted) {
+        setJustCompletedId(lesson.id);
+        setTimeout(() => setJustCompletedId(null), 2000);
+        if (allCompleted) {
+          confetti({
+            particleCount: 120,
+            spread: 70,
+            origin: { y: 0.6 },
+            colors: ['#009b44', '#ffcd00', '#ef3340', '#3b82f6']
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Failed to update completion status:', error);
+      showNotice('error', 'Sync interrupted. Please check your connection and try again.');
+    } finally {
+      setIsSyncing(false);
     }
   };
 
@@ -273,7 +357,7 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
     if (!activeLesson || isSyncing) return;
 
     if (!currentUser) {
-      alert("Please login to track your progress and earn points.");
+      showNotice('info', 'Please sign in to track your progress and earn points.');
       return;
     }
 
@@ -284,63 +368,61 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
     }
 
     const points = score !== undefined ? Math.round(score / 2) : 50;
-    
-    // Check if already completed to avoid duplicate points/entries
     const isAlreadyCompleted = completedLessonIds.includes(activeLesson.id);
-    
+    const shouldAwardPoints = !isAlreadyCompleted && !rewardedLessonsRef.current.has(activeLesson.id);
+
     setIsSyncing(true);
     try {
       const updatedCompletedLessons = Array.from(new Set([...completedLessonIds, activeLesson.id]));
-      
-      // Check if course is now complete
-      const isCourseComplete = course.lessons.every(l => updatedCompletedLessons.includes(l.id));
-      const updatedCompletedCourses = isCourseComplete 
-        ? Array.from(new Set([...(currentUser.completedCourses || []), course.code])) 
+      const courseDone =
+        course.lessons.length > 0 &&
+        course.lessons.every(l => updatedCompletedLessons.includes(l.id));
+      const updatedCompletedCourses = courseDone
+        ? Array.from(new Set([...(currentUser.completedCourses || []), course.code]))
         : (currentUser.completedCourses || []);
+
+      if (shouldAwardPoints) {
+        rewardedLessonsRef.current.add(activeLesson.id);
+      }
 
       const updatedUser: User = { 
         ...currentUser, 
-        points: isAlreadyCompleted ? currentUser.points : currentUser.points + points, 
+        points: shouldAwardPoints ? currentUser.points + points : currentUser.points, 
         completedLessons: updatedCompletedLessons, 
         completedCourses: updatedCompletedCourses 
       };
 
-      // Update local state
       onUserUpdate(updatedUser);
-
-      // Persist to database
       await dbService.syncUser(updatedUser);
 
       setJustCompletedId(activeLesson.id);
       setShowQuiz(false);
       setTimeout(() => setJustCompletedId(null), 2000);
 
-      // Move to next lesson or close
       const currentIdx = course.lessons.findIndex(l => l.id === activeLesson.id);
       if (currentIdx < course.lessons.length - 1) {
-        // Optional: show a small success message
         setTimeout(() => {
           setActiveLesson(course.lessons[currentIdx + 1]);
           setDeepDive({ content: '', type: null });
           setLessonCheckpoints([]);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }, 1500);
-      } else if (isCourseComplete) {
+      } else if (courseDone) {
         setTimeout(() => {
           setShowCompletionScreen(true);
           confetti({
             particleCount: 150,
             spread: 70,
             origin: { y: 0.6 },
-            colors: ['#009b44', '#ffcd00', '#ef3340', '#3b82f6'] // Ethiopian + Blue
+            colors: ['#009b44', '#ffcd00', '#ef3340', '#3b82f6']
           });
         }, 1500);
       } else {
-        setTimeout(() => alert("Lesson Completed! You have finished all lessons in this course."), 1500);
+        showNotice('success', 'Lesson completed!');
       }
     } catch (error) {
       console.error("Failed to sync completion:", error);
-      alert("National Registry Sync Interrupted. Please check your connection.");
+      showNotice('error', 'Sync interrupted. Please check your connection.');
     } finally {
       setIsSyncing(false);
     }
@@ -431,57 +513,140 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
     setIsDeepDiving(false);
   };
 
-  if (!activeLesson) return null;
+  if (!activeLesson) {
+    return (
+      <div className="fixed inset-0 z-[200] bg-white flex flex-col items-center justify-center p-8 animate-fadeIn">
+        <div className="max-w-xl w-full bg-white border-8 border-black rounded-[3rem] p-10 text-center space-y-6 shadow-[20px_20px_0px_0px_rgba(0,0,0,1)]">
+          <div className="text-6xl">📚</div>
+          <p className="text-xs font-black uppercase tracking-widest text-blue-600">{course.code} • {course.subject}</p>
+          <h2 className="text-3xl font-black uppercase italic leading-tight">{course.title}</h2>
+          <p className="text-sm font-bold text-gray-600">{course.description || 'Lessons are being prepared for this module.'}</p>
+          <div className="flex flex-wrap justify-center gap-4 pt-4">
+            <button
+              onClick={handleDownloadSyllabus}
+              className="px-6 py-3 bg-purple-600 text-white border-4 border-black rounded-2xl font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex items-center gap-2"
+            >
+              <Download className="w-4 h-4" /> Syllabus
+            </button>
+            <button
+              onClick={onClose}
+              className="px-6 py-3 bg-black text-white border-4 border-black rounded-2xl font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(59,130,246,1)]"
+            >
+              ← Return to Catalogue
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-[200] bg-white flex flex-col overflow-hidden animate-fadeIn no-select">
-      {justCompletedId === activeLesson.id && (
-        <div className="absolute top-40 left-1/2 -translate-x-1/2 z-[300] bg-green-500 text-white px-10 py-5 rounded-[2.5rem] border-4 border-black font-black uppercase text-2xl shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex items-center gap-4 animate-bounce">
-          <span className="text-4xl bg-white text-green-500 rounded-full w-10 h-10 flex items-center justify-center">✓</span>
-          Lesson Mastered!
+      {statusNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-6 right-6 z-[350] max-w-sm px-6 py-4 rounded-2xl border-4 border-black font-bold text-sm shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] flex items-center justify-between gap-4 ${
+            statusNotice.type === 'error'
+              ? 'bg-rose-600 text-white'
+              : statusNotice.type === 'success'
+                ? 'bg-emerald-600 text-white'
+                : 'bg-amber-300 text-black'
+          }`}
+        >
+          <span>{statusNotice.message}</span>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            className="text-xs font-black uppercase px-2 py-1 rounded-lg bg-black/15 hover:bg-black/25"
+            aria-label="Dismiss notification"
+          >
+            ✕
+          </button>
         </div>
       )}
-      <div className="h-24 md:h-32 border-b-8 border-black flex items-center justify-between px-8 md:px-16 bg-white z-20 relative">
-        {/* Sovereign Progress Bar Indicator - Integrated into bottom border area */}
-        <div className="absolute -bottom-2 left-0 w-full h-2 bg-gray-100 overflow-hidden z-30">
-           <div 
-             className="h-full bg-blue-600 transition-all duration-1000 ease-out relative" 
-             style={{ width: `${progressPercentage}%` }}
-           >
-             <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
-           </div>
+      {justCompletedId === activeLesson.id && (
+        <div className="absolute top-32 md:top-36 left-1/2 -translate-x-1/2 z-[300] bg-emerald-600 text-white px-8 py-4 rounded-2xl border-4 border-black font-black uppercase text-lg shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] flex items-center gap-3">
+          <span className="text-2xl bg-white text-emerald-600 rounded-full w-8 h-8 flex items-center justify-center">✓</span>
+          Lesson Completed!
         </div>
-        <div className="flex items-center gap-6">
-          <button onClick={onClose} className="w-16 h-16 bg-gray-50 border-4 border-black rounded-2xl flex items-center justify-center text-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">←</button>
-          <div className="flex flex-col">
-            <h2 className="text-xl md:text-4xl font-black uppercase tracking-tighter italic leading-none">{course.title}</h2>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-[10px] font-black uppercase text-gray-500 tracking-widest hidden md:inline">
-                Sovereign Registry Intel: {completedLessonIds.length} / {course.lessons.length} Modules cataloged
+      )}
+      <div className="h-24 md:h-28 border-b-8 border-black flex items-center justify-between px-4 sm:px-8 md:px-12 bg-white z-20 relative gap-4">
+        {/* Top Progress Strip */}
+        <div
+          role="progressbar"
+          aria-valuenow={progressPercentage}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Course progress"
+          className="absolute -bottom-2 left-0 w-full h-2 bg-gray-100 overflow-hidden z-30"
+        >
+          <div
+            className={`h-full transition-all duration-500 ease-out ${isCourseComplete ? 'bg-emerald-500' : 'bg-blue-600'}`}
+            style={{ width: `${progressPercentage}%` }}
+          />
+        </div>
+
+        <div className="flex items-center gap-4 min-w-0">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Return to courses"
+            className="w-12 h-12 md:w-14 md:h-14 flex-shrink-0 bg-gray-50 hover:bg-gray-100 border-4 border-black rounded-2xl flex items-center justify-center text-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-400"
+          >
+            ←
+          </button>
+          <div className="flex flex-col min-w-0">
+            <h2 className="text-lg sm:text-2xl md:text-3xl font-black uppercase tracking-tighter italic leading-none truncate">
+              {course.title}
+            </h2>
+            <div className="flex items-center gap-3 mt-1.5">
+              <span className="text-[11px] font-bold text-gray-600 tracking-wide tabular-nums">
+                {completedCourseLessonsCount} / {course.lessons.length} Lessons Completed
               </span>
-              <span className="text-[10px] font-black uppercase text-blue-600 tracking-widest md:hidden">
-                {completedLessonIds.length}/{course.lessons.length} Completed
+              <span aria-hidden="true" className="text-gray-300">·</span>
+              <span className={`text-[11px] font-black tabular-nums ${isCourseComplete ? 'text-emerald-700' : 'text-blue-700'}`}>
+                {progressPercentage}%
               </span>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-6">
-          <button 
+
+        <div className="flex items-center gap-3 sm:gap-4 flex-shrink-0">
+          {/* Header Inline Progress Bar */}
+          <div className="hidden xl:flex flex-col gap-1.5 w-52 px-4 py-2 bg-gray-50 border-4 border-black rounded-2xl">
+            <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wide text-gray-700">
+              <span>Journey</span>
+              <span className={`tabular-nums ${isCourseComplete ? 'text-emerald-700' : 'text-blue-700'}`}>
+                {completedCourseLessonsCount}/{course.lessons.length} ({progressPercentage}%)
+              </span>
+            </div>
+            <div className="w-full h-3 bg-white border-2 border-black rounded-full overflow-hidden">
+              <div
+                className={`h-full transition-all duration-500 ease-out ${isCourseComplete ? 'bg-emerald-500' : 'bg-blue-600'}`}
+                style={{ width: `${progressPercentage}%` }}
+              />
+            </div>
+          </div>
+
+          <button
+            type="button"
             onClick={handleDownloadSyllabus}
-            className="hidden md:flex items-center gap-3 bg-purple-600 text-white border-4 border-black px-6 py-3 rounded-2xl font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 transition-all"
+            className="hidden md:flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white border-4 border-black px-5 py-3 rounded-2xl font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:translate-y-0.5 transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-400"
             title="Download Course Syllabus"
           >
-            <Download className="w-5 h-5" />
+            <Download className="w-4 h-4" />
             <span>Syllabus</span>
           </button>
-          <div className="hidden md:flex items-center gap-6">
-            <div className="w-16 h-16 bg-rose-600 text-white rounded-2xl border-4 border-black flex items-center justify-center text-2xl">🔒</div>
-          </div>
-          <button 
+
+          <button
+            type="button"
             onClick={() => setShowMobileSidebar(true)}
-            className="lg:hidden w-16 h-16 bg-blue-600 text-white border-4 border-black rounded-2xl flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
+            aria-label="Open course modules and progress"
+            className="lg:hidden min-w-[48px] h-12 px-3 bg-blue-600 text-white border-4 border-black rounded-2xl flex items-center justify-center gap-2 font-black text-xs tabular-nums shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
           >
-            <Trophy className="w-8 h-8" />
+            <Trophy className="w-5 h-5" />
+            <span>{progressPercentage}%</span>
           </button>
         </div>
       </div>
@@ -491,45 +656,99 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
         {showMobileSidebar && (
           <div className="fixed inset-0 z-[400] lg:hidden">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowMobileSidebar(false)}></div>
-            <div className="absolute left-0 top-0 bottom-0 w-[85%] max-w-sm bg-white border-r-8 border-black flex flex-col animate-slideInLeft">
-               <div className="p-8 border-b-8 border-black bg-gray-50 space-y-4">
+            <div className="absolute left-0 top-0 bottom-0 w-[88%] max-w-sm bg-white border-r-8 border-black flex flex-col animate-slideInLeft">
+               <div className="p-6 border-b-8 border-black bg-gray-50 space-y-4">
                   <div className="flex justify-between items-center">
                     <h3 className="font-black uppercase italic text-2xl">Modules</h3>
-                    <button onClick={() => setShowMobileSidebar(false)} className="text-3xl font-black">✕</button>
+                    <button
+                      type="button"
+                      onClick={() => setShowMobileSidebar(false)}
+                      aria-label="Close modules drawer"
+                      className="w-11 h-11 flex items-center justify-center rounded-xl border-2 border-black bg-white text-xl font-black"
+                    >
+                      ✕
+                    </button>
                   </div>
                   <div className="space-y-2">
-                    <div className="flex justify-between text-[10px] font-black uppercase text-gray-500">
-                      <span>Course Progress</span>
-                      <span>{progressPercentage}%</span>
+                    <div className="flex justify-between text-xs font-black text-gray-700 tabular-nums">
+                      <span>{completedCourseLessonsCount} of {course.lessons.length} Lessons</span>
+                      <span className={isCourseComplete ? 'text-emerald-700' : 'text-blue-700'}>{progressPercentage}%</span>
                     </div>
-                    <div className="w-full h-4 bg-white border-2 border-black rounded-full overflow-hidden">
-                      <div className="h-full bg-blue-600" style={{ width: `${progressPercentage}%` }}></div>
+                    <div
+                      role="progressbar"
+                      aria-valuenow={progressPercentage}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="w-full h-4 bg-white border-2 border-black rounded-full overflow-hidden"
+                    >
+                      <div
+                        className={`h-full transition-all duration-500 ${isCourseComplete ? 'bg-emerald-500' : 'bg-blue-600'}`}
+                        style={{ width: `${progressPercentage}%` }}
+                      />
                     </div>
                   </div>
                </div>
-               <div className="flex-1 overflow-y-auto p-6 space-y-4">
+               <div className="flex-1 overflow-y-auto p-4 space-y-3">
                   {course.lessons.map((lesson, idx) => {
                     const isCompleted = completedLessonIds.includes(lesson.id);
                     const isActive = activeLesson.id === lesson.id;
                     return (
-                      <button
+                      <div
                         key={lesson.id}
-                        onClick={() => {
-                          setActiveLesson(lesson);
-                          setShowMobileSidebar(false);
-                          setDeepDive({ content: '', type: null });
-                          setLessonCheckpoints([]);
-                        }}
-                        className={`w-full flex items-center gap-4 p-5 rounded-2xl border-4 font-black transition-all ${isActive ? 'bg-black text-white border-black shadow-[4px_4px_0px_0px_rgba(37,99,235,1)]' : isCompleted ? 'bg-green-50 border-green-200' : 'bg-white border-black/5'}`}
+                        className={`w-full flex items-center gap-3 p-3 rounded-2xl border-4 font-black transition-all ${
+                          isActive
+                            ? 'bg-black text-white border-black shadow-[4px_4px_0px_0px_rgba(37,99,235,1)]'
+                            : isCompleted
+                              ? 'bg-emerald-50 border-emerald-500/40 text-gray-900'
+                              : 'bg-white border-black/15 text-gray-900'
+                        }`}
                       >
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center border-2 ${isCompleted ? 'bg-green-500 text-white' : 'bg-gray-100 text-gray-400 border-gray-200'}`}>
-                          {isCompleted ? '✓' : idx + 1}
-                        </div>
-                        <div className="flex-1 min-w-0">
+                        <label
+                          className="relative flex-shrink-0 w-11 h-11 flex items-center justify-center cursor-pointer rounded-xl"
+                          title={isCompleted ? 'Mark lesson incomplete' : 'Mark lesson complete'}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isCompleted}
+                            disabled={isSyncing}
+                            onChange={() => toggleLessonCompletion(lesson)}
+                            aria-label={`Mark ${lesson.title} as ${isCompleted ? 'incomplete' : 'complete'}`}
+                            className="sr-only peer"
+                          />
+                          <span
+                            className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-blue-400 ${
+                              isCompleted
+                                ? 'bg-emerald-500 border-black text-white'
+                                : isActive
+                                  ? 'bg-gray-800 border-white/70 text-transparent hover:border-white'
+                                  : 'bg-white border-black text-transparent hover:bg-gray-100'
+                            }`}
+                          >
+                            <Check className="w-4 h-4 stroke-[3]" />
+                          </span>
+                        </label>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveLesson(lesson);
+                            setShowMobileSidebar(false);
+                            setDeepDive({ content: '', type: null });
+                            setShowQuiz(false);
+                            setShowCompletionScreen(false);
+                            setLessonCheckpoints([]);
+                          }}
+                          className="flex-1 min-w-0 text-left py-1 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                        >
+                          <div className={`text-[10px] font-black uppercase tracking-wider ${isActive ? 'text-blue-300' : 'text-gray-500'}`}>
+                            Lesson {String(idx + 1).padStart(2, '0')} · {isCompleted ? 'Completed' : 'Pending'}
+                          </div>
                           <div className="font-black text-sm truncate uppercase tracking-tight">{lesson.title}</div>
-                          <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{lesson.duration || '5m'}</div>
-                        </div>
-                      </button>
+                          <div className={`text-[10px] font-bold uppercase tracking-widest tabular-nums ${isActive ? 'text-gray-300' : 'text-gray-500'}`}>
+                            {lesson.duration || '5m'}
+                          </div>
+                        </button>
+                      </div>
                     );
                   })}
                </div>
@@ -539,78 +758,139 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
 
         {/* Sticky Sidebar Navigation (Desktop) */}
         <div className="hidden lg:flex w-96 border-r-8 border-black flex-col bg-white overflow-hidden">
-          <div className="p-8 border-b-8 border-black space-y-6">
+          <div className="p-7 border-b-8 border-black space-y-5 bg-gray-50/70">
             <div className="flex items-center justify-between">
               <h3 className="font-black uppercase italic text-xl tracking-tighter">Course Progress</h3>
-              <span className="font-black text-blue-600 tabular-nums">{progressPercentage}%</span>
+              <span className={`text-xl font-black tabular-nums ${isCourseComplete ? 'text-emerald-700' : 'text-blue-700'}`}>
+                {progressPercentage}%
+              </span>
             </div>
-            <div className="w-full h-6 bg-gray-100 border-4 border-black rounded-full overflow-hidden">
-              <div 
-                className="h-full bg-blue-600 transition-all duration-1000 ease-out" 
+            <div
+              role="progressbar"
+              aria-valuenow={progressPercentage}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Course completion progress"
+              className="w-full h-6 bg-white border-4 border-black rounded-full overflow-hidden p-0.5"
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-500 ease-out ${isCourseComplete ? 'bg-emerald-500' : 'bg-blue-600'}`}
                 style={{ width: `${progressPercentage}%` }}
-              ></div>
+              />
             </div>
-            <div className="flex items-center gap-3 text-xs font-bold text-gray-500 uppercase tracking-widest">
-              <Trophy className="w-4 h-4 text-yellow-500" />
-              <span>{completedLessonIds.length} of {course.lessons.length} Modules cataloged</span>
+            {course.lessons.length > 0 && course.lessons.length <= 12 && (
+              <div className="flex items-center gap-1.5" aria-hidden="true">
+                {course.lessons.map(lesson => {
+                  const done = completedLessonIds.includes(lesson.id);
+                  return (
+                    <div
+                      key={lesson.id}
+                      className={`h-2 flex-1 rounded-full border border-black/30 transition-colors ${
+                        done ? 'bg-emerald-500' : 'bg-gray-200'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
+            <div className="flex items-center justify-between text-xs font-bold text-gray-600 uppercase tracking-wider tabular-nums">
+              <span className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-500" />
+                {completedCourseLessonsCount} of {course.lessons.length} Lessons
+              </span>
+              <span>{isCourseComplete ? 'Complete' : `${course.lessons.length - completedCourseLessonsCount} Remaining`}</span>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-4 py-8 space-y-3 custom-scrollbar">
+          <div className="flex-1 overflow-y-auto px-4 py-6 space-y-3 custom-scrollbar">
             {course.lessons.map((lesson, idx) => {
               const isCompleted = completedLessonIds.includes(lesson.id);
               const isActive = activeLesson.id === lesson.id && !showCompletionScreen;
 
               return (
-                <button
+                <div
                   key={lesson.id}
-                  onClick={() => { 
-                    setActiveLesson(lesson); 
-                    setDeepDive({ content: '', type: null }); 
-                    setShowQuiz(false);
-                    setShowCompletionScreen(false);
-                    setLessonCheckpoints([]);
-                  }}
                   className={`
-                    w-full group relative flex items-center gap-4 p-5 rounded-2xl border-4 text-left transition-all
-                    ${isActive 
-                      ? 'bg-black text-white border-black shadow-[6px_6px_0px_0px_rgba(37,99,235,1)] translate-x-2' 
+                    w-full group relative flex items-center gap-2.5 p-3.5 rounded-2xl border-4 transition-all
+                    ${isActive
+                      ? 'bg-black text-white border-black shadow-[6px_6px_0px_0px_rgba(37,99,235,1)] translate-x-1'
                       : isCompleted
-                        ? 'bg-green-50 border-green-200 hover:border-black'
-                        : 'bg-white border-transparent hover:border-black hover:bg-gray-50'
+                        ? 'bg-emerald-50 border-emerald-500/40 hover:border-black'
+                        : 'bg-white border-black/10 hover:border-black hover:bg-gray-50'
                     }
                   `}
                 >
-                  <div className={`
-                    flex-shrink-0 w-10 h-10 rounded-xl border-2 flex items-center justify-center transition-colors
-                    ${isActive 
-                      ? 'bg-blue-600 border-white text-white' 
-                      : isCompleted ? 'bg-green-500 border-black text-white' : 'bg-gray-100 border-gray-200 text-gray-400'
-                    }
-                  `}>
-                    {isCompleted ? <CheckCircle className="w-5 h-5" /> : getLessonIcon(lesson)}
-                  </div>
+                  {/* Completion Status Checkbox */}
+                  <label
+                    className="relative flex-shrink-0 w-10 h-10 flex items-center justify-center cursor-pointer rounded-xl"
+                    title={isCompleted ? 'Mark as incomplete' : 'Mark as complete'}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isCompleted}
+                      disabled={isSyncing}
+                      onChange={() => toggleLessonCompletion(lesson)}
+                      aria-label={`Mark ${lesson.title} as ${isCompleted ? 'incomplete' : 'complete'}`}
+                      className="sr-only peer"
+                    />
+                    <span
+                      className={`w-7 h-7 rounded-lg border-2 flex items-center justify-center transition-all peer-focus-visible:ring-4 peer-focus-visible:ring-blue-400 ${
+                        isCompleted
+                          ? 'bg-emerald-500 border-black text-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]'
+                          : isActive
+                            ? 'bg-gray-800 border-white/70 text-transparent hover:border-white'
+                            : 'bg-white border-black text-transparent hover:bg-gray-100'
+                      }`}
+                    >
+                      <Check className="w-4 h-4 stroke-[3]" />
+                    </span>
+                  </label>
 
-                  <div className="flex-1 min-w-0">
-                    <div className={`text-[10px] uppercase tracking-[0.2em] font-black pb-0.5 ${isActive ? 'text-blue-400' : 'text-gray-400'}`}>
-                      Module {String(idx + 1).padStart(2, '0')}
+                  {/* Lesson Selection Trigger */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveLesson(lesson);
+                      setDeepDive({ content: '', type: null });
+                      setShowQuiz(false);
+                      setShowCompletionScreen(false);
+                      setLessonCheckpoints([]);
+                    }}
+                    className="flex-1 min-w-0 flex items-center gap-3 text-left py-1 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  >
+                    <div
+                      className={`
+                        flex-shrink-0 w-9 h-9 rounded-xl border-2 flex items-center justify-center transition-colors
+                        ${isActive
+                          ? 'bg-blue-600 border-white text-white'
+                          : isCompleted
+                            ? 'bg-emerald-100 border-emerald-600/30 text-emerald-700'
+                            : 'bg-gray-100 border-gray-200 text-gray-500'
+                        }
+                      `}
+                    >
+                      {getLessonIcon(lesson)}
                     </div>
-                    <div className="flex justify-between items-end">
-                      <div className="font-black text-sm truncate uppercase tracking-tight">
-                        {lesson.title}
-                      </div>
-                      <div className={`text-[10px] font-black tabular-nums ${isActive ? 'text-blue-200' : 'text-gray-400'}`}>
-                        {lesson.duration || '5m'}
-                      </div>
-                    </div>
-                  </div>
 
-                  {isActive && (
-                    <div className="absolute right-4 animate-pulse">
-                      <div className="w-2 h-2 bg-blue-400 rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)]"></div>
+                    <div className="flex-1 min-w-0">
+                      <div className={`text-[10px] uppercase tracking-[0.15em] font-black pb-0.5 flex items-center gap-1.5 ${isActive ? 'text-blue-300' : 'text-gray-500'}`}>
+                        <span>Module {String(idx + 1).padStart(2, '0')}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className={isCompleted ? (isActive ? 'text-emerald-300' : 'text-emerald-700') : ''}>
+                          {isCompleted ? 'Completed' : 'Incomplete'}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-end gap-2">
+                        <div className="font-black text-sm truncate uppercase tracking-tight">
+                          {lesson.title}
+                        </div>
+                        <div className={`text-[10px] font-black tabular-nums flex-shrink-0 ${isActive ? 'text-blue-200' : 'text-gray-500'}`}>
+                          {lesson.duration || '5m'}
+                        </div>
+                      </div>
                     </div>
-                  )}
-                </button>
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -833,52 +1113,92 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
                 
                 <div className="bg-white p-10 md:p-20 rounded-[4rem] border-8 border-black shadow-[25px_25px_0px_0px_rgba(0,0,0,1)] space-y-12">
                   <div className="flex flex-col gap-6">
-                    <div className="flex items-center justify-between">
-                      <h1 className="text-5xl md:text-8xl font-black uppercase tracking-tighter italic leading-none">{activeLesson.title}</h1>
-                      <button 
-                        onClick={() => {
-                          if (onOpenTutor && activeLesson) {
-                            onOpenTutor(activeLesson.content, activeLesson.title);
-                          }
-                        }}
-                        className="flex flex-col items-center gap-2 p-4 md:p-6 rounded-[1.5rem] md:rounded-[2rem] border-4 border-black bg-blue-600 text-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 hover:shadow-none transition-all"
-                      >
-                        <Brain size={24} />
-                        <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest text-center">Ask AI <br className="hidden md:block"/>Tutor</span>
-                      </button>
-                      <button 
-                        onClick={handleSynthesizeCheckpoints}
-                        disabled={isSynthesizing || lessonCheckpoints.length > 0}
-                        className={`flex flex-col items-center gap-2 p-4 md:p-6 rounded-[1.5rem] md:rounded-[2rem] border-4 border-black transition-all ${isSynthesizing ? 'bg-gray-100' : lessonCheckpoints.length > 0 ? 'bg-green-500 text-white' : 'bg-indigo-600 text-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 hover:shadow-none'}`}
-                      >
-                        {isSynthesizing ? (
-                          <div className="flex items-center gap-2">
-                            <div className="w-4 h-4 border-4 border-black border-t-transparent rounded-full animate-spin"></div>
-                            <span className="text-[10px] font-black uppercase tracking-widest hidden md:inline">Synthesizing...</span>
-                          </div>
-                        ) : lessonCheckpoints.length > 0 ? (
-                          <>
-                            <CheckCircle className="w-5 h-5 md:w-6 md:h-6" />
-                            <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest">Active</span>
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="w-5 h-5 md:w-6 md:h-6" />
-                            <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest text-center">Interactive <br className="hidden md:block"/>Mode</span>
-                          </>
-                        )}
-                      </button>
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+                      <div className="space-y-4">
+                        <h1 className="text-4xl sm:text-5xl md:text-7xl font-black uppercase tracking-tighter italic leading-none">
+                          {activeLesson.title}
+                        </h1>
+                        <label
+                          className={`inline-flex items-center gap-3 px-4 py-2.5 rounded-xl border-4 border-black font-black uppercase text-xs cursor-pointer transition-all select-none ${
+                            completedLessonIds.includes(activeLesson.id)
+                              ? 'bg-emerald-500 text-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]'
+                              : 'bg-gray-50 text-gray-900 hover:bg-gray-100 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={completedLessonIds.includes(activeLesson.id)}
+                            disabled={isSyncing}
+                            onChange={() => toggleLessonCompletion(activeLesson)}
+                            className="sr-only peer"
+                          />
+                          <span
+                            className={`w-6 h-6 rounded-md border-2 border-black flex items-center justify-center peer-focus-visible:ring-4 peer-focus-visible:ring-blue-400 ${
+                              completedLessonIds.includes(activeLesson.id)
+                                ? 'bg-white text-emerald-600'
+                                : 'bg-white text-transparent'
+                            }`}
+                          >
+                            <Check className="w-4 h-4 stroke-[3]" />
+                          </span>
+                          <span>
+                            {completedLessonIds.includes(activeLesson.id)
+                              ? 'Completion Status: Completed'
+                              : 'Mark Module Complete'}
+                          </span>
+                        </label>
+                      </div>
+
+                      <div className="flex items-center gap-4 flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onOpenTutor && activeLesson) {
+                              onOpenTutor(activeLesson.content, activeLesson.title);
+                            }
+                          }}
+                          className="flex flex-col items-center gap-2 p-4 md:p-6 rounded-[1.5rem] md:rounded-[2rem] border-4 border-black bg-blue-600 text-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 hover:shadow-none transition-all"
+                        >
+                          <Brain size={24} />
+                          <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest text-center">Ask AI <br className="hidden md:block"/>Tutor</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSynthesizeCheckpoints}
+                          disabled={isSynthesizing || lessonCheckpoints.length > 0}
+                          className={`flex flex-col items-center gap-2 p-4 md:p-6 rounded-[1.5rem] md:rounded-[2rem] border-4 border-black transition-all ${isSynthesizing ? 'bg-gray-100' : lessonCheckpoints.length > 0 ? 'bg-green-500 text-white' : 'bg-indigo-600 text-white shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] hover:translate-y-1 hover:shadow-none'}`}
+                        >
+                          {isSynthesizing ? (
+                            <div className="flex items-center gap-2">
+                              <div className="w-4 h-4 border-4 border-black border-t-transparent rounded-full animate-spin"></div>
+                              <span className="text-[10px] font-black uppercase tracking-widest hidden md:inline">Synthesizing...</span>
+                            </div>
+                          ) : lessonCheckpoints.length > 0 ? (
+                            <>
+                              <CheckCircle className="w-5 h-5 md:w-6 md:h-6" />
+                              <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest">Active</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-5 h-5 md:w-6 md:h-6" />
+                              <span className="text-[8px] md:text-[10px] font-black uppercase tracking-widest text-center">Interactive <br className="hidden md:block"/>Mode</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-4">
-                      <button 
-                        onClick={() => handleDeepDive('simpler')} 
+                      <button
+                        type="button"
+                        onClick={() => handleDeepDive('simpler')}
                         className="flex items-center gap-2 bg-yellow-400 border-4 border-black px-6 py-3 rounded-2xl font-black uppercase text-xs tracking-widest shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 transition-all hover:bg-yellow-300"
                       >
                         <Sparkles className="w-4 h-4" />
                         Explain This Simply
                       </button>
-                      <button 
-                        onClick={() => handleDeepDive('advanced')} 
+                      <button
+                        type="button"
+                        onClick={() => handleDeepDive('advanced')}
                         className="bg-blue-600 text-white border-4 border-black px-6 py-3 rounded-2xl font-black uppercase text-xs tracking-widest shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 transition-all hover:bg-blue-500"
                       >
                         Advanced Context
@@ -896,13 +1216,13 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
                           {pIdx === Math.floor(activeLesson.content.split('\n\n').length / 3) && lessonCheckpoints[0] && (
                             <LessonCheckpoint 
                               checkpoint={lessonCheckpoints[0]} 
-                              onCorrect={(pts) => onUserUpdate({ ...currentUser!, points: currentUser!.points + pts })} 
+                              onCorrect={(pts) => { if (currentUser) onUserUpdate({ ...currentUser, points: currentUser.points + pts }); }} 
                             />
                           )}
                           {pIdx === Math.floor(2 * activeLesson.content.split('\n\n').length / 3) && lessonCheckpoints[1] && (
                             <LessonCheckpoint 
                               checkpoint={lessonCheckpoints[1]} 
-                              onCorrect={(pts) => onUserUpdate({ ...currentUser!, points: currentUser!.points + pts })} 
+                              onCorrect={(pts) => { if (currentUser) onUserUpdate({ ...currentUser, points: currentUser.points + pts }); }} 
                             />
                           )}
                         </React.Fragment>
@@ -912,29 +1232,27 @@ const CourseViewer: React.FC<CourseViewerProps> = ({
                     )}
                   </div>
                   <div className="pt-10 flex justify-center">
-                    <button 
-                      onClick={() => handleFinish()} 
+                    <button
+                      type="button"
+                      onClick={() => handleFinish()}
                       disabled={isSyncing}
-                      className={`px-20 py-8 rounded-[2.5rem] border-8 border-black font-black uppercase text-2xl transition-all duration-500 ${
-                        !currentUser 
-                          ? 'bg-gray-200 text-gray-500 shadow-none'
-                          : completedLessonIds.includes(activeLesson.id) 
-                            ? `bg-green-500 text-white shadow-none cursor-default ${justCompletedId === activeLesson.id ? 'scale-105' : ''}` 
-                            : 'bg-black text-white shadow-[12px_12px_0px_0px_rgba(34,197,94,1)] hover:translate-y-2'
+                      className={`px-12 sm:px-20 py-7 rounded-[2.5rem] border-8 border-black font-black uppercase text-xl sm:text-2xl transition-all duration-300 ${
+                        !currentUser
+                          ? 'bg-gray-200 text-gray-600 shadow-none'
+                          : completedLessonIds.includes(activeLesson.id)
+                            ? `bg-emerald-600 text-white shadow-none cursor-default ${justCompletedId === activeLesson.id ? 'scale-105' : ''}`
+                            : 'bg-black text-white shadow-[12px_12px_0px_0px_rgba(34,197,94,1)] hover:translate-y-1'
                       }`}
                     >
-                      {isSyncing ? 'Syncing...' : !currentUser ? 'Login to Track Progress' : completedLessonIds.includes(activeLesson.id) ? (
+                      {isSyncing ? 'Syncing...' : !currentUser ? 'Sign In to Track Progress' : completedLessonIds.includes(activeLesson.id) ? (
                         <span className="flex items-center gap-4">
-                          Lesson Completed 
-                          <span className={`inline-block ${justCompletedId === activeLesson.id ? 'animate-bounce text-4xl' : ''}`}>✓</span>
+                          Lesson Completed
+                          <span className="inline-block">✓</span>
                         </span>
                       ) : (
-                        <div className="flex flex-col items-center gap-4">
-                          <div className="text-[10px] font-black uppercase text-gray-400 animate-pulse">Sovereign Knowledge Cataloging Required</div>
-                          <span className="flex items-center gap-4">
-                            Mark as Complete & Claim 50 Points →
-                          </span>
-                        </div>
+                        <span className="flex items-center gap-4">
+                          Mark as Complete & Claim 50 Points →
+                        </span>
                       )}
                     </button>
                   </div>
